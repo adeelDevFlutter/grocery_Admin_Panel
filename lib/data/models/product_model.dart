@@ -1,0 +1,51 @@
+class ProductModel {
+  final String id;
+  final String name;
+  final double price;
+  final String imageId;
+  final String categoryId;
+  final String description;
+  final String unit;
+  final bool isAvailable;
+  final bool isFeatured;
+  final int stock;
+
+  ProductModel({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.imageId,
+    required this.categoryId,
+    required this.description,
+    this.unit = '',
+    this.isAvailable = true,
+    this.isFeatured = false,
+    this.stock = 0,
+  });
+
+  factory ProductModel.fromMap(Map<String, dynamic> m, String id) => ProductModel(
+    id:          id,
+    name:        m['name']?.toString() ?? '',
+    description: m['description']?.toString() ?? '',
+    price:       (m['price'] as num?)?.toDouble() ?? 0.0,
+    imageId:     m['imageId']?.toString() ?? '',
+    categoryId:  m['category']?.toString() ?? '',
+    unit:        m['unit']?.toString() ?? '',
+    isAvailable: m['isAvailable'] as bool? ?? true,
+    isFeatured:  m['isFeatured'] as bool? ?? false,
+    stock:       (m['stock'] as num?)?.toInt() ?? 0,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'name':        name,
+    'price':       price,
+    'stock':       stock,
+    'unit':        unit,
+    'description': description,
+    'isAvailable': isAvailable,
+    'isFeatured':  isFeatured,
+    'category':    categoryId,
+    'imageId':     imageId,
+    'releaseDate': DateTime.now().toIso8601String(),
+  };
+}

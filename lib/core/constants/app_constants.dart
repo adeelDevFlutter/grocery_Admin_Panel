@@ -1,0 +1,65 @@
+class AppConstants {
+  // ── APPWRITE ──────────────────────────────────────────
+  static const String endpoint  = 'https://fra.cloud.appwrite.io/v1';
+  static const String projectId = '6a14bcf800093850cd34';
+  static const String databaseId = '6a14c8ec001f0b6a8a86';
+  static const String productsCollection = 'products';
+  static const String ordersCollection   = 'orders';
+  static const String bucketId = 'product_images';
+
+  // ── ADMIN CREDENTIALS (static for now) ───────────────
+  static const String adminEmail    = 'adeeldev9@gmail.com';
+  static const String adminPassword = '11223344q';
+
+  // ── CATEGORIES ────────────────────────────────────────
+  static const categories = {
+  '6a14cde30026a8596957': {
+    'name': 'Fresh',
+    'emoji': '🛒',
+  },
+
+  '6a14cdf30033f645f660': {
+    'name': 'Fruits',
+    'emoji': '🍎',
+  },
+
+  '6a14ce250012e51ea01a': {
+    'name': 'Vegetables',
+    'emoji': '🥦',
+  },
+
+  '6a14ce35002852b7206a': {
+    'name': 'Drinks',
+    'emoji': '🥤',
+  },
+
+  '6a14ce4700166882c3ae': {
+    'name': 'Bakery',
+    'emoji': '🍞',
+  },
+
+  '6a14ce57001012b1d90c': {
+    'name': 'Dairy',
+    'emoji': '🥛',
+  },
+
+  '6a14ce6a00101d12a16a': {
+    'name': 'Snacks',
+    'emoji': '🍪',
+  },
+
+  '6a14ce76000e5c46eae4': {
+    'name': 'Meat',
+    'emoji': '🍖',
+  },
+
+  '6a24b65000356aa86ebf': {
+    'name': 'Babies Item',
+    'emoji': '👶',
+  },
+};
+
+  // ── IMAGE URL ─────────────────────────────────────────
+  static String imageUrl(String fileId) =>
+      '$endpoint/storage/buckets/$bucketId/files/$fileId/view?project=$projectId';
+}
