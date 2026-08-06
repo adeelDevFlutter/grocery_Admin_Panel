@@ -553,10 +553,12 @@ class _ProductFormDialog extends StatefulWidget {
 
 class _ProductFormDialogState extends State<_ProductFormDialog> {
   final _name        = TextEditingController();
+  final _name_ur   = TextEditingController();
   final _price       = TextEditingController();
   final _stock       = TextEditingController();
   final _unit        = TextEditingController();
   final _description = TextEditingController();
+  final _description_ur = TextEditingController();
 
   String _categoryId  = '6a14cdf30033f645f660';
   bool   _isAvailable = true;
@@ -575,10 +577,12 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     if (_isEdit) {
       final p      = widget.product!;
       _name.text   = p.name;
+      _name_ur.text = p.name_ur;
       _price.text  = p.price.toString();
       _stock.text  = p.stock.toString();
       _unit.text   = p.unit;
       _description.text = p.description;
+      _description_ur.text = p.description_ur;
       _categoryId  = p.categoryId;
       _isAvailable = p.isAvailable;
       _isFeatured  = p.isFeatured;
@@ -590,8 +594,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
   @override
   void dispose() {
-    _name.dispose(); _price.dispose(); _stock.dispose();
-    _unit.dispose(); _description.dispose();
+    _name.dispose(); _name_ur.dispose(); _price.dispose(); _stock.dispose();
+    _unit.dispose(); _description.dispose(); _description_ur.dispose();
     super.dispose();
   }
 
@@ -626,10 +630,12 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     final product = ProductModel(
       id:          _isEdit ? widget.product!.id : '',
       name:        _name.text.trim(),
+      name_ur:     _name_ur.text.trim(),
       price:       double.tryParse(_price.text) ?? 0,
       stock:       int.tryParse(_stock.text) ?? 0,
       unit:        _unit.text.trim(),
       description: _description.text.trim(),
+      description_ur: _description_ur.text.trim(),
       categoryId:  _categoryId,
       isAvailable: _isAvailable,
       isFeatured:  _isFeatured,
@@ -642,6 +648,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       imageBytes:    _imageBytes,
       imageFileName: _imageFileName,
       oldImageId:    _isEdit ? widget.product!.imageId : null,
+      previousStock: _isEdit ? widget.product!.stock : null,
     );
 
     setState(() => _saving = false);
@@ -695,6 +702,9 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                     _field('Product Name *', _name,
                         hint: 'e.g. Fresh Apple'),
                     const SizedBox(height: 14),
+                    _field('Product Name (Urdu)', _name_ur,
+                        hint: 'e.g. تازہ سیب'),
+                    const SizedBox(height: 14),
 
                     Row(children: [
                       Expanded(
@@ -746,6 +756,15 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                       maxLines: 3,
                       decoration: _inputDec()
                           .copyWith(hintText: 'Product description...'),
+                    ),
+                    const SizedBox(height: 14),
+                    _label('Description (Urdu)'),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _description_ur,
+                      maxLines: 3,
+                      decoration: _inputDec()
+                          .copyWith(hintText: 'مصنوعات کی تفصیل...'),
                     ),
                     const SizedBox(height: 14),
 

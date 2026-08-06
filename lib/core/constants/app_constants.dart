@@ -57,6 +57,21 @@ class AppConstants {
     'name': 'Babies Item',
     'emoji': '👶',
   },
+
+  '6a6bb58d003d3ffd0df7': {
+  'name': 'Edible Grocery',
+  'emoji': '🛍️',
+},
+
+'6a6bb9a60035a9de6e46': {
+  'name': 'Home Care',
+  'emoji': '🧴',
+},
+
+'6a6bb9bb00044071913f': {
+  'name': 'Frozen',
+  'emoji': '🧊',
+},
 };
 
   // ── IMAGE URL ─────────────────────────────────────────

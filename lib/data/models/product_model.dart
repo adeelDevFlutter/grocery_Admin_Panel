@@ -9,6 +9,8 @@ class ProductModel {
   final bool isAvailable;
   final bool isFeatured;
   final int stock;
+  final String description_ur;
+  final String name_ur;
 
   ProductModel({
     required this.id,
@@ -17,6 +19,8 @@ class ProductModel {
     required this.imageId,
     required this.categoryId,
     required this.description,
+    required this.description_ur,
+    required this.name_ur,
     this.unit = '',
     this.isAvailable = true,
     this.isFeatured = false,
@@ -34,6 +38,8 @@ class ProductModel {
     isAvailable: m['isAvailable'] as bool? ?? true,
     isFeatured:  m['isFeatured'] as bool? ?? false,
     stock:       (m['stock'] as num?)?.toInt() ?? 0,
+    description_ur: m['description_ur']?.toString() ?? '',
+    name_ur: m['name_ur']?.toString() ?? '',
   );
 
   Map<String, dynamic> toMap() => {
@@ -42,6 +48,8 @@ class ProductModel {
     'stock':       stock,
     'unit':        unit,
     'description': description,
+    'description_ur': description_ur,
+    'name_ur': name_ur,
     'isAvailable': isAvailable,
     'isFeatured':  isFeatured,
     'category':    categoryId,

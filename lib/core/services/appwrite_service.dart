@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:grocery_admin/core/services/fcm_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/data/models/product_model.dart';
@@ -185,4 +186,63 @@ static Future<ProductModel?> fetchProduct(String productId) async {
       throw Exception(body['message']);
     }
   }
+
+  // In appwrite_service.dart — replace sendRestockNotification:
+static Future<void> sendRestockNotification({
+  required String productName,
+  required int newStock,
+}) => FcmService.sendRestockNotification(
+      productName: productName,
+      newStock:    newStock,
+    );
+
+  // Add this method to AppwriteService in the admin panel:
+// static Future<void> sendRestockNotification({
+//   required String productName,
+//   required int newStock,
+// }) async {
+//   // FCM HTTP v1 API — send to topic
+//   // You need your Firebase Server Key from Firebase Console
+//   // Project Settings → Cloud Messaging → Server Key
+//   const serverKey = 'YOUR_FIREBASE_SERVER_KEY'; // ← replace this
+
+//   final uri = Uri.parse(
+//       'https://fcm.googleapis.com/fcm/send');
+
+//   final res = await http.post(
+//     uri,
+//     headers: {
+//       'Content-Type': 'application/json',
+//       'Authorization': 'key=$serverKey',
+//     },
+//     body: jsonEncode({
+//       'to': '/topics/restock_alerts',
+//       'notification': {
+//         'title': '🛒 Back in Stock!',
+//         'body':
+//             '$productName is back in stock ($newStock available). Order now!',
+//         'sound': 'default',
+//       },
+//       'data': {
+//         'type':        'restock',
+//         'productName': productName,
+//         'stock':       newStock.toString(),
+//       },
+//       'android': {
+//         'notification': {
+//           'channel_id': 'restock_channel',
+//           'priority':   'high',
+//           'color':      '#4CAF50',
+//         },
+//       },
+//     }),
+//   );
+
+//   if (res.statusCode == 200) {
+//     print('✅ Restock notification sent for $productName');
+//   } else {
+//     print('❌ FCM error: ${res.body}');
+//     throw Exception('Failed to send notification');
+//   }
+// }
 }
