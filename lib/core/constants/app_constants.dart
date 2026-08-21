@@ -72,6 +72,16 @@ class AppConstants {
   'name': 'Frozen',
   'emoji': '🧊',
 },
+
+'6a80a0e4002f694d0bc2': {
+      'name': 'Pet Essentials',
+      'emoji': '🐾',
+    },
+
+    '6a80a0c000230baa25dc': {
+      'name': 'Cosmetics',
+      'emoji': '💄',
+    },
 };
 
   // ── IMAGE URL ─────────────────────────────────────────

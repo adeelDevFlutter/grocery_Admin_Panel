@@ -1,5 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:grocery_admin/modules/orders/order_editing_dialogue.dart';
 import 'package:intl/intl.dart';
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
@@ -9,108 +11,83 @@ import 'package:grocery_admin/shared/widgets/admin_layout.dart';
 class OrdersView extends StatelessWidget {
   const OrdersView({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    final ctrl = Get.find<OrdersController>();
+@override
+Widget build(BuildContext context) {
+  final ctrl = Get.find<OrdersController>();
 
-    return AdminLayout(
-      currentRoute: '/orders',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
+  return AdminLayout(
+    currentRoute: '/orders',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Header
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Orders',
+                      style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1A1A2E))),
+                  Text('Manage customer orders',
+                      style:
+                          TextStyle(fontSize: 14, color: Colors.grey)),
+                ],
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded,
+                    color: Colors.grey),
+                onPressed: ctrl.loadOrders,
+              ),
+            ],
+          ),
+        ),
+
+        // Status tabs
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Orders',
-                        style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1A1A2E))),
-                    Text('Manage customer orders',
-                        style:
-                            TextStyle(fontSize: 14, color: Colors.grey)),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded,
-                      color: Colors.grey),
-                  onPressed: ctrl.loadOrders,
-                ),
+                _buildTab(ctrl, 'all', 'All'),
+                _buildTab(ctrl, 'pending', '🕐 Pending'),
+                _buildTab(ctrl, 'confirmed', '✅ Confirmed'),
+                _buildTab(ctrl, 'preparing', '👨‍🍳 Preparing'),
+                _buildTab(ctrl, 'delivered', '🚚 Delivered'),
+                _buildTab(ctrl, 'cancelled', '❌ Cancelled'),
               ],
             ),
           ),
+        ),
 
-          // Status tabs
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
-            child:  SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildTab(ctrl, 'all',       'All'),
-                  _buildTab(ctrl, 'pending',   '🕐 Pending'),
-                  _buildTab(ctrl, 'confirmed', '✅ Confirmed'),
-                  _buildTab(ctrl, 'preparing', '👨‍🍳 Preparing'),
-                  _buildTab(ctrl, 'delivered', '🚚 Delivered'),
-                  _buildTab(ctrl, 'cancelled', '❌ Cancelled'),
-                ],
-              ),
-            ),
-          ),
-
-          // Orders table
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 10)
-                  ],
-                ),
-                child: Obx(() {
-                  if (ctrl.isLoading.value) {
-                    return const Center(
-                        child: CircularProgressIndicator(
-                            color: Color(0xFF4CAF50)));
-                  }
-                  if (ctrl.filteredOrders.isEmpty) {
-                    return const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text('📋',
-                              style: TextStyle(fontSize: 48)),
-                          SizedBox(height: 12),
-                          Text('No orders found',
-                              style: TextStyle(
-                                  color: Colors.grey, fontSize: 16)),
-                        ],
-                      ),
-                    );
-                  }
-                  return _OrdersTable(
-                    orders: ctrl.filteredOrders,
-                    ctrl: ctrl,
-                    onView: (o) => _viewOrder(context, o),
-                  );
-                }),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+        // Orders table - This is where the table should be
+        Obx(() {
+          final filtered = ctrl.filteredOrders;
+          return filtered.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Center(
+                    child: Text('No orders found',
+                        style: TextStyle(color: Colors.grey)),
+                  ),
+                )
+              : _OrdersTable(
+                  orders: filtered,
+                  ctrl: ctrl,
+                  onView: (order) => _viewOrder(context, order),
+                );
+        }),
+      ],
+    ),
+  );
+}
+       
   }
 
   Widget _buildTab(
@@ -159,7 +136,7 @@ class OrdersView extends StatelessWidget {
       builder: (_) => _OrderDetailDialog(order: order),
     );
   }
-}
+
 
 // ── ORDERS TABLE ──────────────────────────────────────
 class _OrdersTable extends StatelessWidget {
@@ -175,34 +152,58 @@ class _OrdersTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Header
-            Container(
-              color: const Color(0xFFFAFAFA),
-              child: const Row(
-                children: [
-                  _TH('Order ID', flex: 1),
-                  _TH('Customer', flex: 2),
-                  _TH('Phone', flex: 2),
-                  _TH('Items', flex: 1),
-                  _TH('Amount', flex: 1),
-                  _TH('Status', flex: 2),
-                  _TH('Date', flex: 1),
-                  _TH('Actions', flex: 3),
-                ],
-              ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color(0xFFEEEEEE),
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            // Prevent columns from becoming too compressed.
+            width: 1100,
+            child: Column(
+              children: [
+                // Header
+                Container(
+                  color: const Color(0xFFFAFAFA),
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: const Row(
+                    children: [
+                      _TH('Image', flex: 1),
+                      _TH('Order ID', flex: 2),
+                      _TH('Phone', flex: 2),
+                      _TH('Address', flex: 3),
+                      _TH('Items', flex: 1),
+                      _TH('Amount', flex: 2),
+                      _TH('Status', flex: 2),
+                      _TH('Actions', flex: 3),
+                    ],
+                  ),
+                ),
+
+                const Divider(
+                  height: 1,
+                  color: Color(0xFFEEEEEE),
+                ),
+
+                // Rows
+                ...orders.map(
+                  (order) => _OrderRow(
+                    order: order,
+                    ctrl: ctrl,
+                    onView: () => onView(order),
+                  ),
+                ),
+              ],
             ),
-            const Divider(height: 1, color: Color(0xFFEEEEEE)),
-            ...orders.map((o) => _OrderRow(
-                  order: o,
-                  ctrl: ctrl,
-                  onView: () => onView(o),
-                )),
-          ],
+          ),
         ),
       ),
     );
@@ -243,125 +244,270 @@ class _OrderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date =
-        DateFormat('dd MMM yy').format(order.createdAt);
-    final shortId = order.id.length > 8
-        ? '#${order.id.substring(order.id.length - 8)}'
-        : '#${order.id}';
+    final shortId = '#${order.id.length > 8
+    ? order.id.substring(order.id.length - 8)
+    : order.id}'.toUpperCase();
+
+    // First product image only
+    String? firstImageUrl;
+
+    if (order.items.isNotEmpty &&
+        order.items.first.imageId.isNotEmpty) {
+      firstImageUrl =
+          AppConstants.imageUrl(order.items.first.imageId);
+    }
 
     return Container(
       decoration: const BoxDecoration(
-          border: Border(
-              bottom: BorderSide(color: Color(0xFFF5F5F5)))),
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: Color(0xFFF1F1F1),
+          ),
+        ),
+      ),
       child: Row(
         children: [
-          // ID
+          // ─────────────────────────────────────────────
+          // IMAGE
+          // ─────────────────────────────────────────────
           Expanded(
             flex: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                    color: const Color(0xFFF5F5F5),
-                    borderRadius: BorderRadius.circular(4)),
-                child: Text(shortId,
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w600)),
+                horizontal: 14,
+                vertical: 10,
+              ),
+              child: _OrderImage(
+                imageUrl: firstImageUrl,
               ),
             ),
           ),
-          // Email
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(order.userEmail,
-                  style: const TextStyle(fontSize: 13),
-                  overflow: TextOverflow.ellipsis),
-            ),
-          ),
-          // Phone
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(order.phone,
-                  style: const TextStyle(fontSize: 13),
-                  overflow: TextOverflow.ellipsis),
-            ),
-          ),
-          // Items
-          Expanded(
-            flex: 1,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: Text('${order.totalItems}',
-                  style: const TextStyle(fontSize: 13)),
-            ),
-          ),
-          // Amount
-          Expanded(
-            flex: 1,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                  'Rs ${order.totalAmount.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700)),
-            ),
-          ),
-          // Status dropdown
-          Expanded(
-            flex: 3,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: _StatusDropdown(
-                  order: order, ctrl: ctrl),
-            ),
-          ),
-          // Date
-          Expanded(
-            flex: 1,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(date,
-                  style: const TextStyle(
-                      fontSize: 12, color: Colors.grey)),
-            ),
-          ),
-          // View button
+
+          // ─────────────────────────────────────────────
+          // ORDER ID
+          // ─────────────────────────────────────────────
           Expanded(
             flex: 2,
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 10),
-              child: GestureDetector(
-                onTap: onView,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                      color: const Color(0xFFE3F2FD),
-                      borderRadius: BorderRadius.circular(8)),
-                  child: const FittedBox(
-  fit: BoxFit.scaleDown,
-  child: Text(
-    'View Details',
-  ),
-)
+                horizontal: 14,
+              ),
+              child: Text(
+                shortId,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1A1A2E),
                 ),
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // PHONE
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              child: Text(
+                order.phone.isNotEmpty
+                    ? order.phone
+                    : 'N/A',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF444444),
+                ),
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // ADDRESS
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 15,
+                    color: Colors.grey,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      order.address.isNotEmpty
+                          ? order.address
+                          : 'No address',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF555555),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // ITEMS COUNT
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              child: Text(
+                '${order.items.length}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1A1A2E),
+                ),
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // AMOUNT
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              child: Text(
+                'Rs ${order.totalAmount.toStringAsFixed(0)}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF2E7D32),
+                ),
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // STATUS
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+              ),
+              child: _StatusDropdown(
+                order: order,
+                ctrl: ctrl,
+              ),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
+          // ACTIONS
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              child: Row(
+                children: [
+                  // VIEW
+                  GestureDetector(
+                    onTap: onView,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE3F2FD),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.visibility_outlined,
+                            size: 14,
+                            color: Color(0xFF1565C0),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'View',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1565C0),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 6),
+
+                  // EDIT
+                  if (order.status == OrderStatus.pending ||
+                      order.status == OrderStatus.confirmed)
+                    GestureDetector(
+                      onTap: () => showDialog(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) =>
+                            OrderEditDialog(order: order),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F5E9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 14,
+                              color: Color(0xFF4CAF50),
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Edit',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4CAF50),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -371,6 +517,59 @@ class _OrderRow extends StatelessWidget {
   }
 }
 
+
+
+class _OrderImage extends StatelessWidget {
+  final String? imageUrl;
+
+  const _OrderImage({
+    required this.imageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl == null || imageUrl!.isEmpty) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: const Color(0xFFE8F5E9),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(
+          Icons.shopping_bag_outlined,
+          color: Color(0xFF4CAF50),
+          size: 22,
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        imageUrl!,
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          return Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F5E9),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.shopping_bag_outlined,
+              color: Color(0xFF4CAF50),
+              size: 22,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
 // ── STATUS DROPDOWN ───────────────────────────────────
 class _StatusDropdown extends StatelessWidget {
   final OrderModel order;
@@ -613,23 +812,51 @@ class _OrderDetailDialog extends StatelessWidget {
 
             // Footer
             const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4CAF50),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: const Text('Close'),
-                ),
-              ),
-            ),
+           // In _OrderDetailDialog footer — replace Close button with two buttons:
+Padding(
+  padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+  child: Row(
+    children: [
+      // Edit button
+      Expanded(
+        child: ElevatedButton.icon(
+          onPressed: () {
+            Navigator.pop(context); // close detail dialog
+            showDialog(
+              context: Get.context!,
+              barrierDismissible: false,
+              builder: (_) => OrderEditDialog(order: order),
+            );
+          },
+          icon: const Icon(Icons.edit_outlined, size: 16),
+          label: const Text('Edit Order'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1565C0),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      // Close button
+      Expanded(
+        child: ElevatedButton(
+          onPressed: () => Navigator.pop(context),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF4CAF50),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+          child: const Text('Close'),
+        ),
+      ),
+    ],
+  ),
+),
           ],
         ),
       ),

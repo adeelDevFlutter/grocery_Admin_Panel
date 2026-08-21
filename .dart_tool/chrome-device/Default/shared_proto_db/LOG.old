@@ -1,4 +1,7 @@
-2026/08/04-06:27:49.936 fcc Reusing MANIFEST C:\Users\FIREFL~1\AppData\Local\Temp\flutter_tools.6d80c35d\flutter_tools_chrome_device.628261dc\Default\shared_proto_db/MANIFEST-000001
-2026/08/04-06:27:49.937 fcc Recovering log #10
-2026/08/04-06:27:49.938 fcc Reusing old log C:\Users\FIREFL~1\AppData\Local\Temp\flutter_tools.6d80c35d\flutter_tools_chrome_device.628261dc\Default\shared_proto_db/000010.log 
-2026/08/04-06:27:49.939 fcc Delete type=0 #7
+2026/08/07-00:19:28.166 cc4 Reusing MANIFEST C:\Users\FIREFL~1\AppData\Local\Temp\flutter_tools.670e5706\flutter_tools_chrome_device.23c721d0\Default\shared_proto_db/MANIFEST-000001
+2026/08/07-00:19:28.167 cc4 Recovering log #10
+2026/08/07-00:19:28.170 cc4 Reusing old log C:\Users\FIREFL~1\AppData\Local\Temp\flutter_tools.670e5706\flutter_tools_chrome_device.23c721d0\Default\shared_proto_db/000010.log 
+2026/08/07-00:19:28.170 cc4 Delete type=0 #7
+2026/08/07-00:22:38.251 51a0 Level-0 table #14: started
+2026/08/07-00:22:38.257 51a0 Level-0 table #14: 139903 bytes OK
+2026/08/07-00:22:38.260 51a0 Delete type=0 #10
