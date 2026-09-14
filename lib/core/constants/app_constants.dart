@@ -82,6 +82,16 @@ class AppConstants {
       'name': 'Cosmetics',
       'emoji': '💄',
     },
+
+'6a8da13c001b5ac6bb83': {
+      'name': 'Cylinders Refill',
+      'emoji': '🐾',
+    },
+
+    '6a8da1530029f123725c': {
+      'name': 'photocopy',
+      'emoji': '💄',
+    },
 };
 
   // ── IMAGE URL ─────────────────────────────────────────

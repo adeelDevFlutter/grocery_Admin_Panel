@@ -1,18 +1,105 @@
+// import 'package:flutter/material.dart';
+// import 'package:get/get.dart';
+// import 'package:grocery_admin/modules/auth/auth_controller.dart';
+// import 'package:grocery_admin/modules/auth/login_view.dart';
+// import 'package:grocery_admin/modules/dashboard/dashboard_view.dart';
+// import 'package:grocery_admin/modules/dashboard/message_controller.dart';
+// import 'package:grocery_admin/modules/orders/orders_controller.dart';
+// import 'package:grocery_admin/modules/orders/orders_view.dart';
+// import 'package:grocery_admin/modules/products/products_controller.dart';
+// import 'package:grocery_admin/modules/products/products_view.dart';
+
+// void main() {
+//   // Register controllers globally before app starts
+//   Get.put(AuthController(), permanent: true);
+//   Get.put(OrdersController(), permanent: true);
+//   Get.put(ProductsController(), permanent: true);
+//   Get.put(MessagesController(), permanent: true);
+
+//   runApp(const AdminApp());
+// }
+
+// class AdminApp extends StatelessWidget {
+//   const AdminApp({super.key});
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return GetMaterialApp(
+//       title: 'Grocery Admin',
+//       debugShowCheckedModeBanner: false,
+//       theme: ThemeData(
+//         fontFamily: 'Inter',
+//         colorScheme: ColorScheme.fromSeed(
+//           seedColor: const Color(0xFF4CAF50),
+//         ),
+//         useMaterial3: true,
+//       ),
+//       initialRoute: '/login',
+//       getPages: [
+//         GetPage(
+//           name: '/login',
+//           page: () => const LoginView(),
+//         ),
+//         GetPage(
+//           name: '/dashboard',
+//           page: () => const DashboardView(),
+//           middlewares: [_AuthMiddleware()],
+//         ),
+//         GetPage(
+//           name: '/products',
+//           page: () => const ProductsView(),
+//           middlewares: [_AuthMiddleware()],
+//         ),
+//         GetPage(
+//           name: '/orders',
+//           page: () => const OrdersView(),
+//           middlewares: [_AuthMiddleware()],
+//         ),
+//       ],
+//     );
+//   }
+// }
+
+// // Redirect to login if not authenticated
+// class _AuthMiddleware extends GetMiddleware {
+//   @override
+//   RouteSettings? redirect(String? route) {
+//     final auth = Get.find<AuthController>();
+//     if (!auth.isLoggedIn.value) {
+//       return const RouteSettings(name: '/login');
+//     }
+//     return null;
+//   }
+// }
+
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:grocery_admin/firebase_options.dart';
 import 'package:grocery_admin/modules/auth/auth_controller.dart';
 import 'package:grocery_admin/modules/auth/login_view.dart';
 import 'package:grocery_admin/modules/dashboard/dashboard_view.dart';
+import 'package:grocery_admin/modules/dashboard/message_controller.dart';
+import 'package:grocery_admin/modules/dashboard/message_view.dart';
 import 'package:grocery_admin/modules/orders/orders_controller.dart';
 import 'package:grocery_admin/modules/orders/orders_view.dart';
 import 'package:grocery_admin/modules/products/products_controller.dart';
 import 'package:grocery_admin/modules/products/products_view.dart';
 
-void main() {
-  // Register controllers globally before app starts
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // ✅ Initialize Firebase FIRST — required for web, safe for all platforms
+ await Firebase.initializeApp(
+  options: DefaultFirebaseOptions.currentPlatform,
+);
+
+  // ✅ NOW safe to register controllers that touch Firestore
   Get.put(AuthController(), permanent: true);
   Get.put(OrdersController(), permanent: true);
   Get.put(ProductsController(), permanent: true);
+  Get.put(MessagesController(), permanent: true);
 
   runApp(const AdminApp());
 }
@@ -34,10 +121,7 @@ class AdminApp extends StatelessWidget {
       ),
       initialRoute: '/login',
       getPages: [
-        GetPage(
-          name: '/login',
-          page: () => const LoginView(),
-        ),
+        GetPage(name: '/login',     page: () => const LoginView()),
         GetPage(
           name: '/dashboard',
           page: () => const DashboardView(),
@@ -53,12 +137,16 @@ class AdminApp extends StatelessWidget {
           page: () => const OrdersView(),
           middlewares: [_AuthMiddleware()],
         ),
+        GetPage(
+          name: '/messages',
+          page: () => const MessagesView(),   // if you have it
+          middlewares: [_AuthMiddleware()],
+        ),
       ],
     );
   }
 }
 
-// Redirect to login if not authenticated
 class _AuthMiddleware extends GetMiddleware {
   @override
   RouteSettings? redirect(String? route) {

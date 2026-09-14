@@ -17,73 +17,75 @@ Widget build(BuildContext context) {
 
   return AdminLayout(
     currentRoute: '/orders',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Header
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Orders',
-                      style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1A1A2E))),
-                  Text('Manage customer orders',
-                      style:
-                          TextStyle(fontSize: 14, color: Colors.grey)),
-                ],
-              ),
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded,
-                    color: Colors.grey),
-                onPressed: ctrl.loadOrders,
-              ),
-            ],
-          ),
-        ),
-
-        // Status tabs
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+    child: SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildTab(ctrl, 'all', 'All'),
-                _buildTab(ctrl, 'pending', '🕐 Pending'),
-                _buildTab(ctrl, 'confirmed', '✅ Confirmed'),
-                _buildTab(ctrl, 'preparing', '👨‍🍳 Preparing'),
-                _buildTab(ctrl, 'delivered', '🚚 Delivered'),
-                _buildTab(ctrl, 'cancelled', '❌ Cancelled'),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Orders',
+                        style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A1A2E))),
+                    Text('Manage customer orders',
+                        style:
+                            TextStyle(fontSize: 14, color: Colors.grey)),
+                  ],
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded,
+                      color: Colors.grey),
+                  onPressed: ctrl.loadOrders,
+                ),
               ],
             ),
           ),
-        ),
-
-        // Orders table - This is where the table should be
-        Obx(() {
-          final filtered = ctrl.filteredOrders;
-          return filtered.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(
-                    child: Text('No orders found',
-                        style: TextStyle(color: Colors.grey)),
-                  ),
-                )
-              : _OrdersTable(
-                  orders: filtered,
-                  ctrl: ctrl,
-                  onView: (order) => _viewOrder(context, order),
-                );
-        }),
-      ],
+      
+          // Status tabs
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildTab(ctrl, 'all', 'All'),
+                  _buildTab(ctrl, 'pending', '🕐 Pending'),
+                  _buildTab(ctrl, 'confirmed', '✅ Confirmed'),
+                  _buildTab(ctrl, 'preparing', '👨‍🍳 Preparing'),
+                  _buildTab(ctrl, 'delivered', '🚚 Delivered'),
+                  _buildTab(ctrl, 'cancelled', '❌ Cancelled'),
+                ],
+              ),
+            ),
+          ),
+      
+          // Orders table - This is where the table should be
+          Obx(() {
+            final filtered = ctrl.filteredOrders;
+            return filtered.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(
+                      child: Text('No orders found',
+                          style: TextStyle(color: Colors.grey)),
+                    ),
+                  )
+                : _OrdersTable(
+                    orders: filtered,
+                    ctrl: ctrl,
+                    onView: (order) => _viewOrder(context, order),
+                  );
+          }),
+        ],
+      ),
     ),
   );
 }
