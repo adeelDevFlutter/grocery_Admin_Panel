@@ -287,24 +287,49 @@ class _OrderRow extends StatelessWidget {
           ),
 
           // ─────────────────────────────────────────────
-          // ORDER ID
-          // ─────────────────────────────────────────────
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
+// ORDER ID + NOTE INDICATOR
+// ─────────────────────────────────────────────
+Expanded(
+  flex: 2,
+  child: Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: 14,
+    ),
+    child: Row(
+      children: [
+        Flexible(
+          child: Text(
+            shortId,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1A1A2E),
+            ),
+          ),
+        ),
+        if (order.note.trim().isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: order.note,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E1),
+                borderRadius: BorderRadius.circular(4),
               ),
-              child: Text(
-                shortId,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1A1A2E),
-                ),
+              child: const Icon(
+                Icons.sticky_note_2_outlined,
+                size: 12,
+                color: Color(0xFFFF8F00),
               ),
             ),
           ),
+        ],
+      ],
+    ),
+  ),
+),
 
           // ─────────────────────────────────────────────
           // PHONE
@@ -672,116 +697,87 @@ class _OrderDetailDialog extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Info grid
-                    _infoGrid([
-                      ['Order ID', '#${order.id.length > 8 ? order.id.substring(order.id.length - 8) : order.id}'],
-                      ['Status',   order.status.name],
-                      ['Customer', order.userEmail],
-                      ['Phone',    order.phone],
-                      ['Address',  order.address],
-                      ['Date',     date],
-                    ]),
+                    // Info grid
+_infoGrid([
+  ['Order ID', '#${order.id.length > 8 ? order.id.substring(order.id.length - 8) : order.id}'],
+  ['Status',   order.status.name],
+  ['Customer', order.userEmail],
+  ['Phone',    order.phone],
+  ['Address',  order.address],
+  ['Date',     date],
+]),
 
-                    const SizedBox(height: 20),
-                    const Text('Items',
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1A1A2E))),
-                    const SizedBox(height: 10),
+// ── CUSTOMER NOTE (only when present) ─────────────
+if (order.note.trim().isNotEmpty) ...[
+  const SizedBox(height: 20),
+  Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF8E1),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(
+        color: const Color(0xFFFFB300).withOpacity(0.4),
+        width: 1.5,
+      ),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFE082),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            Icons.sticky_note_2_outlined,
+            color: Color(0xFFFF8F00),
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'CUSTOMER NOTE',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFFF8F00),
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                order.note,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: Color(0xFF4A3A00),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ),
+],
 
-                    // Items list
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                            color: const Color(0xFFEEEEEE)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            ...order.items.asMap().entries.map(
-                                  (entry) {
-                                final i   = entry.key;
-                                final item = entry.value;
-                                final imgUrl = item.imageId.isNotEmpty
-                                    ? AppConstants.imageUrl(item.imageId)
-                                    : null;
-                                return Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    border: i < order.items.length - 1
-                                        ? const Border(
-                                            bottom: BorderSide(
-                                                color: Color(0xFFEEEEEE)))
-                                        : null,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      if (imgUrl != null)
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          child: Image.network(
-                                            imgUrl,
-                                            width: 44,
-                                            height: 44,
-                                            fit: BoxFit.cover,
-                                            errorBuilder:
-                                                (_, __, ___) =>
-                                                    const SizedBox(
-                                                        width: 44,
-                                                        height: 44),
-                                          ),
-                                        )
-                                      else
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFE8F5E9),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          child: const Icon(
-                                              Icons.shopping_bag_outlined,
-                                              color: Color(0xFF4CAF50)),
-                                        ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(item.productName,
-                                                style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.w600,
-                                                    fontSize: 13)),
-                                            Text(
-                                                'Qty: ${item.quantity} × Rs ${item.price.toStringAsFixed(0)}',
-                                                style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.grey)),
-                                          ],
-                                        ),
-                                      ),
-                                      Text(
-                                        'Rs ${item.subtotal.toStringAsFixed(0)}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF4CAF50)),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+const SizedBox(height: 20),
+const Text('Items',
+    style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF1A1A2E))),
+const SizedBox(height: 10),
 
-                    const SizedBox(height: 14),
+                 
                     // Total
                     Container(
                       padding: const EdgeInsets.symmetric(

@@ -82,6 +82,8 @@ class ProductsController extends GetxController {
       isAvailable: product.isAvailable,
       isFeatured:  product.isFeatured,
       stock:       product.stock,
+      brand:       product.brand.trim(),
+      brand_ur:    product.brand_ur.trim(),
     );
 
     if (isNew) {

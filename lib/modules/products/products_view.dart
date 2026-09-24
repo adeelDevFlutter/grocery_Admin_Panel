@@ -559,6 +559,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   final _unit        = TextEditingController();
   final _description = TextEditingController();
   final _description_ur = TextEditingController();
+  final _brand          = TextEditingController();
+  final _brand_ur       = TextEditingController(); 
 
   String _categoryId  = '6a14cdf30033f645f660';
   bool   _isAvailable = true;
@@ -583,6 +585,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       _unit.text   = p.unit;
       _description.text = p.description;
       _description_ur.text = p.description_ur;
+      _brand.text           = p.brand;
+      _brand_ur.text        = p.brand_ur; 
       _categoryId  = p.categoryId;
       _isAvailable = p.isAvailable;
       _isFeatured  = p.isFeatured;
@@ -595,7 +599,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   @override
   void dispose() {
     _name.dispose(); _name_ur.dispose(); _price.dispose(); _stock.dispose();
-    _unit.dispose(); _description.dispose(); _description_ur.dispose();
+    _unit.dispose(); _description.dispose(); _description_ur.dispose();  _brand.dispose(); _brand_ur.dispose();
     super.dispose();
   }
 
@@ -640,6 +644,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       isAvailable: _isAvailable,
       isFeatured:  _isFeatured,
       imageId:     _isEdit ? (widget.product!.imageId) : '',
+      brand:          _brand.text.trim(),
+      brand_ur:       _brand_ur.text.trim(),
     );
 
     final ok = await widget.ctrl.saveProduct(
@@ -705,6 +711,18 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                     _field('Product Name (Urdu)', _name_ur,
                         hint: 'e.g. تازہ سیب'),
                     const SizedBox(height: 14),
+                    Row(
+  children: [
+    Expanded(
+      child: _field('Brand', _brand, hint: 'e.g. Molfix'),
+    ),
+    const SizedBox(width: 14),
+    Expanded(
+      child: _field('Brand (Urdu)', _brand_ur, hint: 'e.g. ملفکس'),
+    ),
+  ],
+),
+const SizedBox(height: 14),
 
                     Row(children: [
                       Expanded(

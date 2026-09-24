@@ -610,7 +610,7 @@ class _DashboardViewState extends State<DashboardView> {
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF1A1A2E))),
                         TextButton(
-                          onPressed: () => Get.offAllNamed('/orders'),
+                          onPressed: () => Get.toNamed('/orders'),
                           child: const Text('View All',
                               style: TextStyle(
                                   color: Color(0xFF4CAF50),
@@ -723,7 +723,7 @@ class _MessagesPanel extends StatelessWidget {
                 }),
                 const Spacer(),
                 TextButton(
-                  onPressed: () => Get.offAllNamed('/messages'),
+                  onPressed: () => Get.toNamed('/messages'),
                   child: const Text(
                     'View All',
                     style: TextStyle(

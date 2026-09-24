@@ -11,6 +11,8 @@ class ProductModel {
   final int stock;
   final String description_ur;
   final String name_ur;
+  final String brand;
+  final String brand_ur;
 
   ProductModel({
     required this.id,
@@ -25,6 +27,8 @@ class ProductModel {
     this.isAvailable = true,
     this.isFeatured = false,
     this.stock = 0,
+    this.brand = '',
+    this.brand_ur = '',
   });
 
   factory ProductModel.fromMap(Map<String, dynamic> m, String id) => ProductModel(
@@ -40,6 +44,8 @@ class ProductModel {
     stock:       (m['stock'] as num?)?.toInt() ?? 0,
     description_ur: m['description_ur']?.toString() ?? '',
     name_ur: m['name_ur']?.toString() ?? '',
+    brand: m['brand']?.toString() ?? '',
+    brand_ur: m['brand_ur']?.toString() ?? '',
   );
 
   Map<String, dynamic> toMap() => {
@@ -50,6 +56,8 @@ class ProductModel {
     'description': description,
     'description_ur': description_ur,
     'name_ur': name_ur,
+    'brand': brand,
+    'brand_ur': brand_ur,
     'isAvailable': isAvailable,
     'isFeatured':  isFeatured,
     'category':    categoryId,

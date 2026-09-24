@@ -37,6 +37,7 @@ class OrderModel {
   final double totalAmount;
   final OrderStatus status;
   final String address;
+  final String note; 
   final DateTime createdAt;
 
   OrderModel({
@@ -48,6 +49,7 @@ class OrderModel {
     required this.totalAmount,
     required this.status,
     required this.address,
+    this.note = '',
     required this.createdAt,
   });
 
@@ -71,6 +73,7 @@ class OrderModel {
         orElse: () => OrderStatus.pending,
       ),
       address:   m['address'] ?? '',
+       note: m['note']?.toString() ?? '',   // ← must exist
       createdAt: DateTime.tryParse(m['\$createdAt'] ?? '') ?? DateTime.now(),
       items:     items,
     );
