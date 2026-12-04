@@ -92,6 +92,10 @@ class AppConstants {
       'name': 'photocopy',
       'emoji': '💄',
     },
+    '6adcb29f0008a56a6eed': {
+      'name': 'Feminine Care',
+      'emoji': '🧖‍♀️',
+    },
 };
 
   // ── IMAGE URL ─────────────────────────────────────────
