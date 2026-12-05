@@ -13,6 +13,8 @@ class ProductModel {
   final String name_ur;
   final String brand;
   final String brand_ur;
+  final String region;
+  final String regionName;
 
   ProductModel({
     required this.id,
@@ -29,6 +31,8 @@ class ProductModel {
     this.stock = 0,
     this.brand = '',
     this.brand_ur = '',
+    this.region = 'PK',
+    this.regionName = 'Pakistan',
   });
 
   factory ProductModel.fromMap(Map<String, dynamic> m, String id) => ProductModel(
@@ -46,6 +50,8 @@ class ProductModel {
     name_ur: m['name_ur']?.toString() ?? '',
     brand: m['brand']?.toString() ?? '',
     brand_ur: m['brand_ur']?.toString() ?? '',
+    region: m['region']?.toString() ?? 'PK',
+    regionName: m['regionName']?.toString() ?? 'Pakistan',
   );
 
   Map<String, dynamic> toMap() => {
@@ -58,6 +64,8 @@ class ProductModel {
     'name_ur': name_ur,
     'brand': brand,
     'brand_ur': brand_ur,
+    'region': region,
+    'regionName': regionName,
     'isAvailable': isAvailable,
     'isFeatured':  isFeatured,
     'category':    categoryId,
