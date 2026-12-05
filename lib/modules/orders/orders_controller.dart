@@ -32,7 +32,13 @@ double get totalRevenue => allOrders
       allOrders.value   = orders;
       _applyFilter();
     } catch (e) {
-      Get.snackbar('Error', 'Failed to load orders: $e',
+      // Admin session na ho / expire ho gaya ho to user ko saaf
+      // wajah batao — khaali list dekh kar "orders nahi aate"
+      // samajhna ghalat hai; dobara login se theek hota hai.
+      final message = AppwriteService.hasAdminSession
+          ? 'Failed to load orders: $e'
+          : 'Admin session nahi hai — dobara login karein, phir orders dikhenge. ($e)';
+      Get.snackbar('Error', message,
           backgroundColor: const Color(0xFFE53935),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM);
