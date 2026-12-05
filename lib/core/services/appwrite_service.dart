@@ -189,9 +189,11 @@ static Future<ProductModel?> fetchProduct(String productId) async {
 
   // In appwrite_service.dart — replace sendRestockNotification:
 static Future<void> sendRestockNotification({
+  required String productId,
   required String productName,
   required int newStock,
 }) => FcmService.sendRestockNotification(
+      productId:   productId,
       productName: productName,
       newStock:    newStock,
     );

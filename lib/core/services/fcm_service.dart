@@ -1,5 +1,15 @@
 // lib/core/services/fcm_service.dart
 // Admin panel only — sends FCM v1 push notifications via service account OAuth2
+//
+// RESTOCK SENDER — per-product topic:
+// Ye sender restock alert sirf us product ke topic 'restock_<productId>'
+// par bhejta hai. App side (groceryApp, `muse` branch) user sirf apne
+// favourite products ke topics subscribe karta hai, is liye global topic
+// 'restock_alerts' par bhejna BAND hai — warna alert sab users ko jata.
+// NOTE: Is file mein service-account key pehle se maujood hai (public repo
+// mein hardcoded hai). Is key ko Firebase console mein ROTATE karke
+// --dart-define / env se dena chahiye — steps PR body mein hain. Naya code
+// koi key add nahi karta.
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
@@ -181,17 +191,22 @@ class FcmService {
   }
 
   // ── RESTOCK SHORTCUT ──────────────────────────────────
+  // Sirf us product ke topic par bhejta hai jiska stock wapas aaya hai.
+  // Global 'restock_alerts' topic par bhejna BAND hai — app side user
+  // sirf apne favourite products ke topics subscribe karta hai.
   static Future<void> sendRestockNotification({
+    required String productId,
     required String productName,
     required int    newStock,
   }) =>
       sendToTopic(
-        topic: 'restock_alerts',
+        topic: 'restock_$productId',
         title: '🛒 Back in Stock!',
         body:
             '$productName is back in stock ($newStock available). Order now!',
         data: {
           'type':        'restock',
+          'productId':   productId,
           'productName': productName,
           'stock':       newStock.toString(),
         },
