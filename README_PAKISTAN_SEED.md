@@ -1,6 +1,6 @@
-# Pakistan region product seed — admin panel
+# Pakistan product seed — admin panel
 
-Pakistan launch seed for the grocery admin panel. **Nothing in this PR
+Pakistan seed for the grocery admin panel — products for the Pakistan audience, using the admin panel categories as-is. No region field is added; ProductModel is unchanged. **Nothing in this PR
 writes to Appwrite and nothing is pushed to `main` directly** — this is a
 review branch. Merge it, then import the products into Appwrite (see below).
 
@@ -8,9 +8,9 @@ review branch. Merge it, then import the products into Appwrite (see below).
 
 | File | What it is |
 |---|---|
-| `lib/data/seed/pakistan_products_seed.json` | 60 products, 12 categories × 5, region `PK` / `Pakistan`, prices in PKR |
-| `lib/data/seed/pakistan_products_seed.dart` | Same 60 products as a Dart `const List<Map<String, dynamic>>`, matching `ProductModel.toMap()` plus `region` / `regionName` |
-| `lib/data/models/product_model.dart` | `region` / `regionName` added (default `'PK'` / `'Pakistan'`), in the constructor, `fromMap` and `toMap` |
+| `lib/data/seed/pakistan_products_seed.json` | 60 products, 12 categories × 5, prices in PKR |
+| `lib/data/seed/pakistan_products_seed.dart` | Same 60 products as a Dart `const List<Map<String, dynamic>>`, matching the existing `ProductModel` fields |
+| `lib/data/models/product_model.dart` | Unchanged — reverted to the main-branch version. No region field. |
 | `README_PAKISTAN_SEED.md` | This file — import guide and image note |
 
 ## Categories covered (5 products each = 60)
@@ -34,7 +34,7 @@ Chakki Atta, Chicken (Whole), Nestlé Cerelac Wheat.
 
 Every product has: `name`, `name_ur`, `description`, `description_ur`,
 `brand`, `brand_ur`, `price` (PKR, > 0), `unit`, `stock`, `isAvailable`,
-`isFeatured`, `category`, `region` = `PK`, `regionName` = `Pakistan`.
+`isFeatured`, `category`.
 
 ## Images — real generic photos, under 10 KB, NOT in this PR
 
@@ -78,13 +78,9 @@ returns the real file ID — do **not** type the filename into `imageId`
 yourself. The full scripted import is in the workspace seed README
 (`~/workspace/grocery-pakistan-seed/README.md`, Option B).
 
-## Before importing: Appwrite first
+## Before importing
 
-1. Appwrite console → Databases → `products` collection → add attribute
-   `region`, type String, size ~10, default `'PK'`.
-2. Same for `regionName`, type String, size ~50 (optional, only if used).
-3. Only then run the seed import — otherwise `createProduct` will reject
-   the unknown attributes.
+No Appwrite change is needed — the seed uses only the existing product fields, so import directly as below.
 
 ## Import — Option A (manual, recommended for a first run)
 
@@ -108,25 +104,12 @@ verify them in the admin panel and in the app, then run the rest. Check
 for an existing product with the same name + category before creating
 a duplicate.
 
-## Follow-up needed (not in this PR)
-
-`ProductsController.saveProduct` (`lib/modules/products/products_controller.dart`)
-rebuilds the `ProductModel` without `region` / `regionName`, so an edit in
-the admin panel would drop the region. Add these two lines there when
-you next touch that file:
-
-```dart
-region: product.region,
-regionName: product.regionName,
-```
-
 ## Verification done
 
 - `python3 -m json.tool lib/data/seed/pakistan_products_seed.json` — valid JSON.
 - Every product checked: `name`, `name_ur`, `description`,
   `description_ur`, `brand`, `brand_ur`, `price > 0`, `unit`, and a
-  `category` ID from the admin panel's real category list; `region` = `PK`
-  on all 60.
+  `category` ID from the admin panel's real category list.
 - Every image file exists and is under 10,240 bytes (range 870–10,052
   bytes; see `images_manifest.csv` in the workspace).
 - Branch `seed/pakistan-products-pk` was created from `main`
