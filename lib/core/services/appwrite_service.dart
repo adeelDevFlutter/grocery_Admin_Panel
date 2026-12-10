@@ -63,9 +63,24 @@ class AppwriteService {
     final uri = Uri.parse(
       '${AppConstants.endpoint}/account/sessions/email',
     );
+    // Appwrite 2.8.0 MASLA (Dec 2026, live verify kiya): POST
+    // 201 deta hai lekin response body ka `secret` KHAALI
+    // string hota hai — is liye sirf `body['secret']` par
+    // bharosa karna login ko fail karta tha ('Appwrite ne
+    // session secret nahi diya'). Asal secret
+    // `X-Fallback-Cookies` response header mein hota hai:
+    // `{"a_session_<projectId>":"<JWT>"}`. Header pane ke
+    // liye request mein `X-Fallback-Cookies: true` bhejna
+    // hota hai. Ye header CORS-exposed hai, is liye Flutter
+    // web (browser) mein parha ja sakta hai — Set-Cookie
+    // ke bar-aks. Dart http package mein header keys
+    // lowercase hoti hain.
     final res = await http.post(
       uri,
-      headers: _headers,
+      headers: {
+        ..._headers,
+        'X-Fallback-Cookies': 'true',
+      },
       body: jsonEncode({'email': email, 'password': password}),
     );
     final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -74,10 +89,15 @@ class AppwriteService {
         body['message'] ?? 'Appwrite session nahi bana (${res.statusCode})',
       );
     }
-    // Session secret response body mein hota hai — isi se aage
-    // ki calls authenticate hoti hain (browser cookie par
-    // bharosa nahi — panel cross-origin hai).
-    final secret = body['secret']?.toString() ?? '';
+    // Pehle header se JWT lo; na mile to body ka secret try
+    // karo (purane Appwrite versions ke liye); dono khaali hon
+    // to pehle wala error. Secret milne ke baad isi se aage ki
+    // calls authenticate hoti hain (browser cookie par bharosa
+    // nahi — panel cross-origin hai).
+    var secret = _secretFromFallbackCookies(res.headers);
+    if (secret.isEmpty) {
+      secret = body['secret']?.toString() ?? '';
+    }
     if (secret.isEmpty) {
       throw Exception(
         'Appwrite ne session secret nahi diya — Appwrite version check karein',
@@ -99,6 +119,25 @@ class AppwriteService {
     }
     final meBody = jsonDecode(meRes.body) as Map<String, dynamic>;
     return meBody['\$id']?.toString() ?? '';
+  }
+
+  /// `X-Fallback-Cookies` response header se session JWT nikalo.
+  /// Header ki JSON: `{"a_session_<projectId>":"<JWT>"}`.
+  /// Header na ho / khaali ho / parse na ho to '' — caller
+  /// phir body ka `secret` try karta hai.
+  static String _secretFromFallbackCookies(
+    Map<String, String> headers,
+  ) {
+    try {
+      final raw = headers['x-fallback-cookies'];
+      if (raw == null || raw.trim().isEmpty) return '';
+      final parsed = jsonDecode(raw);
+      if (parsed is! Map<String, dynamic>) return '';
+      final key = 'a_session_${AppConstants.projectId}';
+      return parsed[key]?.toString() ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   /// Admin session khatam karo (logout). Best-effort — server
