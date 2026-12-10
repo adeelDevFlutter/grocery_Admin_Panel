@@ -5,12 +5,119 @@ import 'package:http/http.dart' as http;
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/data/models/product_model.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
+import 'package:grocery_admin/data/models/review_model.dart';
 
 class AppwriteService {
   static Map<String, String> get _headers => {
     'X-Appwrite-Project': AppConstants.projectId,
     'Content-Type': 'application/json',
   };
+
+  // ── ADMIN SESSION ───────────────────────────────────────
+  //
+  // MASLA (Dec 2026): customer app ke orders ab sirf
+  // `read/write user:<Appwrite ID>` par bante hain (security fix
+  // — pehle `read("any")` tha, jis se koi bhi shakhs kisi ka bhi
+  // order dekh/badal sakta tha). Admin panel sirf
+  // X-Appwrite-Project header bhejta tha (guest), is liye naye
+  // orders usko kabhi nahi milte the aur status bhi nahi badal
+  // sakta tha. Ye glitch nahi, security fix ka side-effect tha.
+  //
+  // HAL: admin panel login ke waqt Appwrite mein bhi ek dedicated
+  // admin user ke tor par sign in karta hai (email session) aur
+  // orders + reviews wali calls us session ke saath jati hain
+  // (`X-Appwrite-Session` header). Console mein orders collection
+  // ki table permissions mein us admin user ko Read + Update dena
+  // hota hai, aur reviews collection mein Read + Delete; Users
+  // role ko table Read NAHI dena; Any ko kuch NAHI. Is se customer
+  // sirf apne orders dekhta hai, admin saare orders dekh + status
+  // badal sakta hai aur reviews moderate kar sakta hai.
+  // "any" wapas NAHI laya gaya.
+  //
+  // NOTE: session sirf ORDERS + REVIEWS wali calls par lagta hai.
+  // Products wali calls pehle jaisi guest rehti hain, taaki
+  // products ka kaam bilkul na badle. Session in-memory hai —
+  // page refresh par dobara login karna hota hai (pehle bhi
+  // login in-memory tha, is liye ye naya rule nahi).
+  static String? _adminSession;
+
+  /// Admin Appwrite session bana hua hai ya nahi.
+  static bool get hasAdminSession =>
+      _adminSession != null && _adminSession!.isNotEmpty;
+
+  static Map<String, String> get _adminHeaders => {
+    ..._headers,
+    if (hasAdminSession) 'X-Appwrite-Session': _adminSession!,
+  };
+
+  /// Admin email/password se Appwrite session banao.
+  /// Console mein is email ka Appwrite user pehle se bana hua
+  /// hona chahiye (wahi email/password jo panel login mein hai).
+  /// Kamyabi par admin user ki ID return karta hai.
+  /// Session na bane to Exception — caller login rok dega aur
+  /// saaf wajah dikhayega.
+  static Future<String> createAdminSession({
+    required String email,
+    required String password,
+  }) async {
+    final uri = Uri.parse(
+      '${AppConstants.endpoint}/account/sessions/email',
+    );
+    final res = await http.post(
+      uri,
+      headers: _headers,
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 201) {
+      throw Exception(
+        body['message'] ?? 'Appwrite session nahi bana (${res.statusCode})',
+      );
+    }
+    // Session secret response body mein hota hai — isi se aage
+    // ki calls authenticate hoti hain (browser cookie par
+    // bharosa nahi — panel cross-origin hai).
+    final secret = body['secret']?.toString() ?? '';
+    if (secret.isEmpty) {
+      throw Exception(
+        'Appwrite ne session secret nahi diya — Appwrite version check karein',
+      );
+    }
+    _adminSession = secret;
+
+    // Session asal mein kaam karta hai ya nahi — foran verify
+    // karo, taaki ghalat session ke saath orders khaali na dikhein.
+    final meRes = await http.get(
+      Uri.parse('${AppConstants.endpoint}/account'),
+      headers: _adminHeaders,
+    );
+    if (meRes.statusCode != 200) {
+      _adminSession = null;
+      throw Exception(
+        'Admin session verify nahi hua (${meRes.statusCode})',
+      );
+    }
+    final meBody = jsonDecode(meRes.body) as Map<String, dynamic>;
+    return meBody['\$id']?.toString() ?? '';
+  }
+
+  /// Admin session khatam karo (logout). Best-effort — server
+  /// fail ho bhi jaye to local session hamesha saaf hota hai.
+  static Future<void> deleteAdminSession() async {
+    if (!hasAdminSession) return;
+    try {
+      await http.delete(
+        Uri.parse('${AppConstants.endpoint}/account/sessions/current'),
+        headers: _adminHeaders,
+      );
+    } catch (_) {}
+    _adminSession = null;
+  }
+
+  /// Local session foran saaf karo (401 aane par).
+  static void clearAdminSession() {
+    _adminSession = null;
+  }
 
   static Uri _buildUri(String path, {List<Map<String, dynamic>>? queries}) {
     final base = Uri.parse('${AppConstants.endpoint}$path');
@@ -145,6 +252,10 @@ static Future<ProductModel?> fetchProduct(String productId) async {
   }
 
   // ── ORDERS ────────────────────────────────────────────
+  // NOTE: orders wali calls ADMIN SESSION ke saath jati hain
+  // (_adminHeaders) — guest header se naye `user:` orders
+  // kabhi nahi milte. Session na ho (login nahi hua / expire)
+  // to saaf error, khaali list nahi.
   static Future<List<OrderModel>> fetchAllOrders() async {
     final all    = <OrderModel>[];
     int   offset = 0;
@@ -158,8 +269,15 @@ static Future<ProductModel?> fetchProduct(String productId) async {
           {'method': 'orderDesc','attribute': '\$createdAt'},
         ],
       );
-      final res  = await http.get(uri, headers: _headers);
+      final res  = await http.get(uri, headers: _adminHeaders);
       final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 401) {
+        clearAdminSession();
+        throw Exception(
+          'Admin session expired — dobara login karein. '
+          '(Orders dekhne ke liye Appwrite admin session zaroori hai.)',
+        );
+      }
       if (res.statusCode != 200) throw Exception(body['message']);
 
       final docs = (body['documents'] as List)
@@ -172,19 +290,116 @@ static Future<ProductModel?> fetchProduct(String productId) async {
     return all;
   }
 
-  static Future<void> updateOrderStatus(String id, String status) async {
+  /// Order status badlo — aur agar `statusHistoryJson` diya gaya
+  /// ho to use bhi saath likho (customer app ki tracking timeline
+  /// isi se chalti hai). `statusHistory` attribute console mein
+  /// abhi na bana ho to Appwrite pehli koshish reject karega —
+  /// tab status update phir bhi hota hai (history likhna skip,
+  /// update fail NAHI hota).
+  static Future<void> updateOrderStatus(
+    String id,
+    String status, {
+    String? statusHistoryJson,
+  }) async {
     final uri = _buildUri(
       '/databases/${AppConstants.databaseId}/collections/${AppConstants.ordersCollection}/documents/$id',
     );
+    final data = <String, dynamic>{'status': status};
+    if (statusHistoryJson != null) {
+      data['statusHistory'] = statusHistoryJson;
+    }
     final res = await http.patch(
       uri,
-      headers: _headers,
-      body: jsonEncode({'data': {'status': status}}),
+      headers: _adminHeaders,
+      body: jsonEncode({'data': data}),
     );
-    if (res.statusCode != 200) {
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Order status badalne ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    if (res.statusCode == 200) return;
+    // statusHistory attribute abhi na bana ho → sirf status
+    // dobara bhejo (history ke baghair). Koi aur error ho to
+    // asal error hi upar jaye.
+    if (statusHistoryJson != null) {
       final body = jsonDecode(res.body);
+      final msg = (body['message']?.toString() ?? '').toLowerCase();
+      if (msg.contains('statushistory') || msg.contains('attribute')) {
+        final retry = await http.patch(
+          uri,
+          headers: _adminHeaders,
+          body: jsonEncode({'data': {'status': status}}),
+        );
+        if (retry.statusCode == 200) return;
+        final retryBody = jsonDecode(retry.body);
+        throw Exception(retryBody['message']);
+      }
       throw Exception(body['message']);
     }
+    final body = jsonDecode(res.body);
+    throw Exception(body['message']);
+  }
+
+  // ── REVIEWS (moderation) ──────────────────────────────
+  // Reviews ADMIN SESSION se parhe/delete hote hain.
+  // Collection console mein abhi na bani ho (404) to khaali
+  // list milti hai — panel chalta rehta hai, crash nahi hota.
+  static Future<List<ReviewModel>> fetchAllReviews() async {
+    final all    = <ReviewModel>[];
+    int   offset = 0;
+
+    while (true) {
+      final uri = _buildUri(
+        '/databases/${AppConstants.databaseId}/collections/${AppConstants.reviewsCollection}/documents',
+        queries: [
+          {'method': 'limit',    'values': [100]},
+          {'method': 'offset',   'values': [offset]},
+          {'method': 'orderDesc','attribute': '\$createdAt'},
+        ],
+      );
+      final res = await http.get(uri, headers: _adminHeaders);
+      if (res.statusCode == 404) return <ReviewModel>[];
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 401) {
+        clearAdminSession();
+        throw Exception(
+          'Admin session expired — dobara login karein. '
+          '(Reviews dekhne ke liye Appwrite admin session zaroori hai.)',
+        );
+      }
+      if (res.statusCode != 200) throw Exception(body['message']);
+
+      final docs = (body['documents'] as List)
+          .map((d) => ReviewModel.fromMap(d, d['\$id']))
+          .toList();
+      all.addAll(docs);
+      if (docs.length < 100) break;
+      offset += docs.length;
+    }
+    return all;
+  }
+
+  /// Review delete karo (moderation — sirf admin). Document
+  /// pehle se na ho (404) to bhi kamyabi mano — maqsad yehi
+  /// tha ke review list mein na rahe.
+  static Future<void> deleteReview(String id) async {
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.reviewsCollection}/documents/$id',
+    );
+    final res = await http.delete(uri, headers: _adminHeaders);
+    if (res.statusCode == 204 || res.statusCode == 404) return;
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Review delete karne ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    final body = jsonDecode(res.body);
+    throw Exception(body['message']);
   }
 
   // In appwrite_service.dart — replace sendRestockNotification:

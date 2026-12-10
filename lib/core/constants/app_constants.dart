@@ -5,6 +5,7 @@ class AppConstants {
   static const String databaseId = '6a14c8ec001f0b6a8a86';
   static const String productsCollection = 'products';
   static const String ordersCollection   = 'orders';
+  static const String reviewsCollection  = 'reviews';
   static const String bucketId = 'product_images';
 
   // ── ADMIN CREDENTIALS (static for now) ───────────────

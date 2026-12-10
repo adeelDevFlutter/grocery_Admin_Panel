@@ -9,7 +9,23 @@ class ProductsController extends GetxController {
   final RxList<ProductModel> filteredProducts = <ProductModel>[].obs;
   final RxString activeCategory = 'all'.obs;
   final RxString searchQuery    = ''.obs;
+
+  /// Sirf kam-stock wale products dikhao (stock <= 10).
+  final RxBool lowStockOnly = false.obs;
+
   final RxBool   isLoading      = false.obs;
+
+  /// Stock khatam (0) — dashboard card.
+  int get outOfStockCount =>
+      allProducts.where((p) => p.stock <= 0).length;
+
+  /// Kam stock (1–10) — dashboard card + low-stock highlight.
+  int get lowStockCount =>
+      allProducts.where((p) => p.stock > 0 && p.stock <= 10).length;
+
+  /// Kam ya khatam stock — aik card mein.
+  int get lowOrOutCount =>
+      allProducts.where((p) => p.stock <= 10).length;
   
 
   @override
@@ -18,6 +34,7 @@ class ProductsController extends GetxController {
     loadProducts();
     ever(activeCategory, (_) => _applyFilter());
     ever(searchQuery,    (_) => _applyFilter());
+    ever(lowStockOnly,   (_) => _applyFilter());
   }
 
   Future<void> loadProducts() async {
@@ -41,10 +58,19 @@ class ProductsController extends GetxController {
     if (activeCategory.value != 'all') {
       list = list.where((p) => p.categoryId == activeCategory.value).toList();
     }
+    // Search: naam (EN + UR) + brand (EN + UR).
     if (searchQuery.value.isNotEmpty) {
+      final q = searchQuery.value.toLowerCase();
       list = list.where((p) =>
-          p.name.toLowerCase().contains(searchQuery.value.toLowerCase()))
+          p.name.toLowerCase().contains(q) ||
+          p.name_ur.toLowerCase().contains(q) ||
+          p.brand.toLowerCase().contains(q) ||
+          p.brand_ur.toLowerCase().contains(q))
           .toList();
+    }
+    // Low stock only: stock <= 10 (0 bhi shamil — khatam).
+    if (lowStockOnly.value) {
+      list = list.where((p) => p.stock <= 10).toList();
     }
     filteredProducts.value = list;
   }

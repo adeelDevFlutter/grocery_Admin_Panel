@@ -111,7 +111,7 @@ class ProductsView extends StatelessWidget {
                       onChanged: (v) => ctrl.searchQuery.value = v,
                       decoration: const InputDecoration(
                         border: InputBorder.none,
-                        hintText: 'Search products...',
+                        hintText: 'Search products, brand...',
                         hintStyle:
                             TextStyle(color: Colors.grey, fontSize: 14),
                       ),
@@ -120,6 +120,60 @@ class ProductsView extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+
+          // Low stock only toggle
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            child: Obx(() => Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => ctrl.lowStockOnly.value =
+                          !ctrl.lowStockOnly.value,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: ctrl.lowStockOnly.value
+                              ? const Color(0xFFE53935)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: ctrl.lowStockOnly.value
+                                  ? const Color(0xFFE53935)
+                                  : const Color(0xFFE0E0E0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                                size: 15,
+                                color: ctrl.lowStockOnly.value
+                                    ? Colors.white
+                                    : const Color(0xFFE53935)),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Low stock only (${ctrl.lowOrOutCount})',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: ctrl.lowStockOnly.value
+                                      ? Colors.white
+                                      : Colors.grey[700]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${ctrl.outOfStockCount} out of stock  •  '
+                      '${ctrl.lowStockCount} low stock',
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.grey),
+                    ),
+                  ],
+                )),
           ),
 
           // Table
@@ -375,13 +429,38 @@ class _ProductRow extends StatelessWidget {
                       fontSize: 13, fontWeight: FontWeight.w700)),
             ),
           ),
-          // Stock
+          // Stock — kam/khatam stock saaf nazar aaye
           Expanded(
             flex: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text('${product.stock}',
-                  style: const TextStyle(fontSize: 13)),
+              child: Row(
+                children: [
+                  Text('${product.stock}',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: product.stock <= 10
+                              ? FontWeight.w800
+                              : FontWeight.w400,
+                          color: product.stock <= 0
+                              ? const Color(0xFFE53935)
+                              : product.stock <= 10
+                                  ? const Color(0xFFFF8F00)
+                                  : const Color(0xFF1A1A2E))),
+                  if (product.stock <= 10) ...[
+                    const SizedBox(width: 6),
+                    _Badge(
+                      label: product.stock <= 0 ? 'Out' : 'Low',
+                      color: product.stock <= 0
+                          ? const Color(0xFFE53935)
+                          : const Color(0xFFFF8F00),
+                      bg: product.stock <= 0
+                          ? const Color(0xFFFFEBEE)
+                          : const Color(0xFFFFF3E0),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           // Status
