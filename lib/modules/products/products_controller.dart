@@ -84,6 +84,7 @@ class ProductsController extends GetxController {
       stock:       product.stock,
       brand:       product.brand.trim(),
       brand_ur:    product.brand_ur.trim(),
+      discountPercent: product.discountPercent,
     );
 
     if (isNew) {
@@ -121,7 +122,22 @@ class ProductsController extends GetxController {
     _applyFilter();
     return true;
   } catch (e) {
-    Get.snackbar('Error', e.toString(),
+    // The `discountPercent` attribute does not exist in Appwrite yet: the
+    // server rejects the save as an unknown/invalid attribute. Say so
+    // plainly instead of showing the raw Appwrite error.
+    final msg = e.toString();
+    final lower = msg.toLowerCase();
+    final isMissingDiscountAttribute = lower.contains('discountpercent') ||
+        (lower.contains('attribute') &&
+            (lower.contains('invalid') ||
+                lower.contains('unknown') ||
+                lower.contains('not valid') ||
+                lower.contains('not found')));
+    Get.snackbar(
+        'Error',
+        isMissingDiscountAttribute
+            ? 'Could not save: first create the "discountPercent" attribute (Integer, 0-100) in the Appwrite console → products collection, then try again.'
+            : msg,
         backgroundColor: const Color(0xFFE53935),
         colorText: Colors.white,
         snackPosition: SnackPosition.BOTTOM);
