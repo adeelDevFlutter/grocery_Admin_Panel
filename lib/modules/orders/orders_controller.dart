@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:grocery_admin/core/services/admin_cache.dart';
 import 'package:grocery_admin/core/services/appwrite_service.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
 import 'package:grocery_admin/modules/products/products_controller.dart';
 
 class OrdersController extends GetxController {
+  /// Orders list ka in-memory cache (TTL 3 minute) — dekho
+  /// `admin_cache.dart`. Har navigation/refresh par poori list dobara
+  /// download hoti thi; ab wapas aane par cached data foran dikhta hai.
+  final _cache = AdminCache<OrderModel>(ttl: const Duration(minutes: 3));
   final RxList<OrderModel> allOrders      = <OrderModel>[].obs;
   final RxList<OrderModel> filteredOrders = <OrderModel>[].obs;
   final RxString activeStatus = 'all'.obs;
@@ -56,15 +62,54 @@ double get totalRevenue => allOrders
     super.onInit();
     loadOrders();
     ever(activeStatus, (_) => _applyFilter());
-    ever(searchQuery, (_) => _applyFilter());
+    // Search: har keystroke par poori list dobara filter karna lag
+    // karta tha — 300ms debounce: user rukne par aik dafa filter.
+    debounce(searchQuery, (_) => _applyFilter(),
+        time: const Duration(milliseconds: 300));
     ever(slotFilter, (_) => _applyFilter());
     ever(sortBySlot, (_) => _applyFilter());
   }
 
-  Future<void> loadOrders() async {
-    isLoading.value = true;
+  /// View khulne par cache check — fresh ho to kuch nahi (navigation
+  /// foran, bina network); khaali/stale ho to [loadOrders] load ya
+  /// background refresh karta hai. View ke `build` se call hota hai.
+  void ensureLoaded() {
+    loadOrders();
+  }
+
+  /// Orders load karo — cache ke saath (stale-while-revalidate):
+  /// fresh cache → foran wapas, koi network/spinner nahi; stale
+  /// cache → purani list foran dikhao, background mein taza karo;
+  /// khaali cache → network se lao (spinner ke saath).
+  /// [forceRefresh] (Refresh button) hamesha network se taza karta hai.
+  Future<void> loadOrders({bool forceRefresh = false}) async {
+    if (_cache.isFresh && !forceRefresh) {
+      if (allOrders.isEmpty && _cache.hasData) {
+        allOrders.value = _cache.data!;
+        _applyFilter();
+      }
+      return;
+    }
+    if (_cache.hasData && !forceRefresh) {
+      // Stale — purani list dikhao, background mein taza karo.
+      allOrders.value = _cache.data!;
+      _applyFilter();
+      unawaited(_fetchOrders(silent: true));
+      return;
+    }
+    await _fetchOrders(forceRefresh: forceRefresh);
+  }
+
+  Future<void> _fetchOrders({
+    bool silent = false,
+    bool forceRefresh = false,
+  }) async {
+    if (!silent) isLoading.value = true;
     try {
-      final orders      = await AppwriteService.fetchAllOrders();
+      final orders = await _cache.getOrFetch(
+        fetch: AppwriteService.fetchAllOrders,
+        forceRefresh: forceRefresh,
+      );
       allOrders.value   = orders;
       _applyFilter();
     } catch (e) {
@@ -79,7 +124,7 @@ double get totalRevenue => allOrders
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM);
     } finally {
-      isLoading.value = false;
+      if (!silent) isLoading.value = false;
     }
   }
 
@@ -188,11 +233,18 @@ Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
                 OrderStatusEvent(status: newStatus.name, at: DateTime.now()),
               ],
       );
+      // Status change kamyab — local list hi cache hai: waqt naya
+      // kar do taaki agla load dobara download na kare.
+      _cache.markFresh(allOrders);
       _applyFilter();
     }
 
-    // Also update products controller stock values
-    _syncProductsStock();
+    // Products list mein stock ki local sync — pehle yahan poora
+    // `loadProducts()` (dobara ~20 requests) chalta tha; ab sirf
+    // jin items ka stock badla un ka farq lagao, koi download nahi.
+    _syncProductsStockLocally(order.items,
+        wasActive: wasActive, nowCancelled: nowCancelled,
+        wasCancelled: wasCancelled, nowActive: nowActive);
 
     return true;
   } catch (e) {
@@ -232,10 +284,36 @@ Future<void> _adjustStock(
   }
 }
 
-// Reload products so stock shows updated in products table
-void _syncProductsStock() {
+// Order status change ke baad products list mein stock ki LOCAL
+// sync — server par stock `_adjustStock` se pehle hi badal chuka
+// hota hai, is liye yahan poora `loadProducts()` (dobara ~20
+// requests) chalane ki zaroorat nahi. Sirf jin items ka stock badla
+// un ka farq cached products list mein lagao; products list khaali
+// ho to kuch nahi — agla fetch taza stock laayega.
+void _syncProductsStockLocally(
+  List<OrderItemModel> items, {
+  required bool wasActive,
+  required bool nowCancelled,
+  required bool wasCancelled,
+  required bool nowActive,
+}) {
+  int delta = 0;
+  if (wasActive && nowCancelled) {
+    delta = 1; // cancelled → stock wapas
+  } else if (wasCancelled && nowActive) {
+    delta = -1; // dobara active → stock phir kato
+  } else {
+    return; // active → active: stock mein koi farq nahi
+  }
   try {
-    Get.find<ProductsController>().loadProducts();
+    if (!Get.isRegistered<ProductsController>()) return;
+    final productsCtrl = Get.find<ProductsController>();
+    for (final item in items) {
+      productsCtrl.updateStockLocally(
+        productId: item.productId,
+        delta: delta * item.quantity,
+      );
+    }
   } catch (_) {}
 }
 }

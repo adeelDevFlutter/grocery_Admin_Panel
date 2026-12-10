@@ -13,6 +13,9 @@ class ProductsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = Get.find<ProductsController>();
+    // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+    // background refresh (navigation foran, bina dobara download).
+    ctrl.ensureLoaded();
 
     return AdminLayout(
       currentRoute: '/products',
@@ -43,7 +46,9 @@ class ProductsView extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.refresh_rounded,
                           color: Colors.grey),
-                      onPressed: ctrl.loadProducts,
+                      // Refresh button hamesha network se taza karta
+                      // hai (cache bypass) — baaki navigation cached.
+                      onPressed: () => ctrl.loadProducts(forceRefresh: true),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(

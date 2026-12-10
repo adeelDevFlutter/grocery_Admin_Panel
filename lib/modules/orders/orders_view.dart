@@ -14,6 +14,9 @@ class OrdersView extends StatelessWidget {
 @override
 Widget build(BuildContext context) {
   final ctrl = Get.find<OrdersController>();
+  // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+  // background refresh (navigation foran, bina dobara download).
+  ctrl.ensureLoaded();
 
   return AdminLayout(
     currentRoute: '/orders',
@@ -43,7 +46,9 @@ Widget build(BuildContext context) {
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded,
                       color: Colors.grey),
-                  onPressed: ctrl.loadOrders,
+                  // Refresh button hamesha network se taza karta
+                  // hai (cache bypass) — baaki navigation cached.
+                  onPressed: () => ctrl.loadOrders(forceRefresh: true),
                 ),
               ],
             ),

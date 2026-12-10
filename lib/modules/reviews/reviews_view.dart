@@ -14,6 +14,9 @@ class ReviewsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = Get.find<ReviewsController>();
+    // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+    // background refresh (navigation foran, bina dobara download).
+    ctrl.ensureLoaded();
 
     return AdminLayout(
       currentRoute: '/reviews',
@@ -43,7 +46,9 @@ class ReviewsView extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded,
                         color: Colors.grey),
-                    onPressed: ctrl.loadReviews,
+                    // Refresh button hamesha network se taza karta
+                    // hai (cache bypass) — baaki navigation cached.
+                    onPressed: () => ctrl.loadReviews(forceRefresh: true),
                   ),
                 ],
               ),

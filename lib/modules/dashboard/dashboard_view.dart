@@ -399,6 +399,12 @@ class _DashboardViewState extends State<DashboardView> {
     final ordersCtrl   = Get.find<OrdersController>();
     final productsCtrl = Get.find<ProductsController>();
     final messagesCtrl = Get.find<MessagesController>();
+    // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+    // background refresh (Dashboard foran dikhta hai, bina dobara
+    // download). Login ke waqt ka orders fetch session na hone par
+    // fail ho sakta hai — yahan dobara koshish ho jati hai.
+    ordersCtrl.ensureLoaded();
+    productsCtrl.ensureLoaded();
 
     return AdminLayout(
       currentRoute: '/dashboard',
@@ -502,8 +508,10 @@ class _DashboardViewState extends State<DashboardView> {
                           : const Icon(Icons.refresh_rounded,
                               color: Colors.grey),
                       onPressed: () {
-                        ordersCtrl.loadOrders();
-                        productsCtrl.loadProducts();
+                        // Refresh button hamesha network se taza karta
+                        // hai (cache bypass) — baaki navigation cached.
+                        ordersCtrl.loadOrders(forceRefresh: true);
+                        productsCtrl.loadProducts(forceRefresh: true);
                         messagesCtrl.loadMessages();
                       },
                     )),
