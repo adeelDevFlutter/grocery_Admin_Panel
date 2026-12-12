@@ -98,17 +98,30 @@ Future<void> main() async {
 );
 
   // ✅ NOW safe to register controllers that touch Firestore
-  Get.put(AuthController(), permanent: true);
+  //
+  // REMEMBER ME: pehle AuthController banao aur save
+  // shuda session restore karo (refresh/revisit par
+  // dobara login na karna pare), PHIR baqi controllers —
+  // OrdersController onInit mein hi orders load karta
+  // hai, is liye session pehle tayyar hona chahiye,
+  // warna pehli orders call guest ja kar 401 deti aur
+  // save shuda session saaf ho jata.
+  final auth = Get.put(AuthController(), permanent: true);
+  await auth.restoreSession();
+
   Get.put(OrdersController(), permanent: true);
   Get.put(ProductsController(), permanent: true);
   Get.put(MessagesController(), permanent: true);
   Get.put(ReviewsController(), permanent: true);
 
-  runApp(const AdminApp());
+  runApp(AdminApp(
+    initialRoute: auth.isLoggedIn.value ? '/dashboard' : '/login',
+  ));
 }
 
 class AdminApp extends StatelessWidget {
-  const AdminApp({super.key});
+  final String initialRoute;
+  const AdminApp({super.key, this.initialRoute = '/login'});
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +135,7 @@ class AdminApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      initialRoute: '/login',
+      initialRoute: initialRoute,
       getPages: [
         GetPage(name: '/login',     page: () => const LoginView()),
         GetPage(

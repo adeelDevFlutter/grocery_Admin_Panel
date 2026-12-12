@@ -1,11 +1,47 @@
 import 'package:get/get.dart';
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/core/services/appwrite_service.dart';
+import 'package:grocery_admin/core/services/session_store.dart';
 
 class AuthController extends GetxController {
   final RxBool isLoggedIn = false.obs;
   final RxString error    = ''.obs;
   final RxBool  loading   = false.obs;
+
+  /// Yaad rakha hua email — login screen par prefill ke
+  /// liye (secret nahi hai). Password kabhi save nahi hota.
+  String rememberedEmail = '';
+
+  /// App start par save shuda session restore karo
+  /// (remember me). Session valid ho aur admin ka hi ho
+  /// to seedha dashboard; warna login screen (email
+  /// prefilled). main() isay runApp se pehle await karta
+  /// hai, taaki login screen ki jhalak na aaye aur baqi
+  /// controllers (orders waghera) session ke saath hi
+  /// load hon.
+  Future<void> restoreSession() async {
+    try {
+      rememberedEmail = await SessionStore.readEmail();
+      final secret = await SessionStore.readSession();
+      if (secret == null) return;
+
+      final userId = await AppwriteService.restoreAdminSession(secret);
+      if (userId == null) return; // expire/network — login screen
+
+      // Save shuda session admin ka nahi hai — khatam karo,
+      // panel mein ghusne na do (login wala hi gate).
+      if (userId != AppConstants.adminUserId) {
+        await AppwriteService.deleteAdminSession();
+        return;
+      }
+
+      isLoggedIn.value = true;
+    } catch (_) {
+      // Restore fail ho to bhi app login screen se khule —
+      // crash kabhi nahi.
+      isLoggedIn.value = false;
+    }
+  }
 
   Future<bool> login(String email, String password) async {
     loading.value = true;
@@ -54,6 +90,23 @@ class AuthController extends GetxController {
       return false;
     }
 
+    // REMEMBER ME: gate pass ho gaya — session secret +
+    // email browser ke localStorage mein save karo, taaki
+    // refresh/revisit par dobara login na karna pare.
+    // Password save NAHI hota (browser storage se nikaala
+    // ja sakta hai). Save fail ho bhi jaye to login phir
+    // bhi kamyab hai — sirf is dafa yaad nahi rahe ga.
+    try {
+      final secret = AppwriteService.adminSessionSecret;
+      if (secret != null) {
+        await SessionStore.saveSession(
+          sessionSecret: secret,
+          email: trimmedEmail,
+        );
+        rememberedEmail = trimmedEmail;
+      }
+    } catch (_) {}
+
     isLoggedIn.value = true;
     loading.value    = false;
     return true;
@@ -63,6 +116,9 @@ class AuthController extends GetxController {
     // Pehle local login khatam (UI foran login par jaye), phir
     // Appwrite admin session khatam karo, taaki is browser
     // par baad mein koi aur orders/reviews na dekh sake.
+    // deleteAdminSession localStorage wala save shuda
+    // session bhi saaf karta hai — refresh par session
+    // wapas nahi aaye ga. Email prefill ke liye rehta hai.
     isLoggedIn.value = false;
     await AppwriteService.deleteAdminSession();
   }
