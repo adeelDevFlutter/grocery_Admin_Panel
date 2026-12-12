@@ -40,6 +40,17 @@ class SessionStore {
     return secret;
   }
 
+  /// Sirf email save karo (prefill ke liye). Login kamyab
+  /// hote hi ye HAR haal mein save hota hai — session
+  /// secret mile ya na mile. Pehle email session ke saath
+  /// bandha hua tha: secret kisi wajah se na mile to email
+  /// bhi save nahi hota tha, aur login screen par prefill
+  /// bhi gayab milta tha (live site par yehi hua).
+  static Future<void> saveEmail(String email) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_emailKey, email);
+  }
+
   /// Yaad rakha hua email (prefill ke liye), na ho to ''.
   static Future<String> readEmail() async {
     final prefs = await SharedPreferences.getInstance();
@@ -53,5 +64,20 @@ class SessionStore {
   static Future<void> clearSession() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);
+  }
+
+  /// Save shuda session SIRF tab saaf karo jab wo bilkul
+  /// wahi ho jo saaf karna hai. Wajah: app start par guest
+  /// calls (orders/reviews) 401 de kar session saaf karne
+  /// aati hain — agar usi darmiyan user login kar ke naya
+  /// session save kar chuka ho, to purani 401 wali safai
+  /// naye save shuda session ko bhi ura deti thi aur
+  /// refresh par dobara login maangta tha. Ab safai sirf
+  /// apne wale session tak mehdood hai.
+  static Future<void> clearSessionIfMatches(String secret) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_sessionKey) == secret) {
+      await prefs.remove(_sessionKey);
+    }
   }
 }

@@ -177,8 +177,11 @@ class AppwriteService {
         return meBody['\$id']?.toString() ?? '';
       }
       // Session asal mein khatam/ghalat hai — saaf karo.
+      // Sirf wahi wala saaf ho jo verify ho raha tha; agar
+      // darmiyan mein naya login save ho chuka ho to use
+      // haath na lagao.
       _adminSession = null;
-      await SessionStore.clearSession();
+      await SessionStore.clearSessionIfMatches(secret);
       return null;
     } catch (_) {
       // Network/timeout — save shuda session rehne do.
@@ -207,9 +210,25 @@ class AppwriteService {
   /// Local session foran saaf karo (401 aane par) —
   /// localStorage wala bhi, taaki expire session refresh
   /// par dobara restore na ho.
+  ///
+  /// EHMIYAT: safai sirf USI session ki hoti hai jo is
+  /// waqt memory mein hai. App start par guest calls
+  /// (orders/reviews, session restore se pehle ya network
+  /// fail par) 401 deti hain — un ki safai agar bina
+  /// shart localStorage saaf kar de, to (a) network ki
+  /// wajah se rakha gaya save shuda session bhi ur jata
+  /// hai, aur (b) agar user usi darmiyan login kar ke
+  /// naya session save kar chuka ho, wo bhi ur jata hai —
+  /// phir refresh par dobara login maangta hai, halanke
+  /// login ke waqt sab save ho chuka tha. Memory mein
+  /// session hi na ho (guest 401) to localStorage ko
+  /// haath hi nahi lagta.
   static void clearAdminSession() {
+    final secret = _adminSession;
     _adminSession = null;
-    unawaited(SessionStore.clearSession());
+    if (secret != null && secret.isNotEmpty) {
+      unawaited(SessionStore.clearSessionIfMatches(secret));
+    }
   }
 
   static Uri _buildUri(String path, {List<Map<String, dynamic>>? queries}) {
