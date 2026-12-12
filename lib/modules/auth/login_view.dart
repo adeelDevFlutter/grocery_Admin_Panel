@@ -10,8 +10,8 @@ class LoginView extends StatefulWidget {
 }
 
 class _LoginViewState extends State<LoginView> {
-  final _email    = TextEditingController(text: 'adeeldev9@gmail.com');
-  final _password = TextEditingController(text: '11223344q');
+  final _email    = TextEditingController();
+  final _password = TextEditingController();
   bool _obscure   = true;
   final _ctrl     = Get.find<AuthController>();
 
