@@ -101,11 +101,12 @@ Future<void> main() async {
   //
   // REMEMBER ME: pehle AuthController banao aur save
   // shuda session restore karo (refresh/revisit par
-  // dobara login na karna pare), PHIR baqi controllers —
-  // OrdersController onInit mein hi orders load karta
-  // hai, is liye session pehle tayyar hona chahiye,
-  // warna pehli orders call guest ja kar 401 deti aur
-  // save shuda session saaf ho jata.
+  // dobara login na karna pare), PHIR baqi controllers.
+  // Orders/reviews controllers session ho to hi onInit
+  // mein fresh load karte hain; session na ho to guest
+  // fetch/cache bilkul nahi hota — manual login par
+  // AuthController cache saaf kar ke force-reload karta
+  // hai, taaki purani guest list admin list na lage.
   final auth = Get.put(AuthController(), permanent: true);
   await auth.restoreSession();
 

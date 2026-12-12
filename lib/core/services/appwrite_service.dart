@@ -62,6 +62,21 @@ class AppwriteService {
     if (hasAdminSession) 'X-Appwrite-Session': _adminSession!,
   };
 
+  /// Orders/reviews ki har call se pehle admin session
+  /// lazmi check karo. Session na ho to guest headers se
+  /// chup-chaap purani `any`-permission wali list laana
+  /// khatarnak confusion hai: panel asal admin list ke
+  /// bajaye guest list dikha deta tha aur naye customer
+  /// orders gayab lagte thay. Ab saaf error mile ga.
+  static void _requireAdminSession(String action) {
+    if (!hasAdminSession) {
+      throw Exception(
+        'Admin session nahi hai — dobara login karein. '
+        '($action ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+  }
+
   /// Admin email/password se Appwrite session banao.
   /// Console mein is email ka Appwrite user pehle se bana hua
   /// hona chahiye (wahi email/password jo panel login mein hai).
@@ -212,17 +227,13 @@ class AppwriteService {
   /// par dobara restore na ho.
   ///
   /// EHMIYAT: safai sirf USI session ki hoti hai jo is
-  /// waqt memory mein hai. App start par guest calls
-  /// (orders/reviews, session restore se pehle ya network
-  /// fail par) 401 deti hain — un ki safai agar bina
-  /// shart localStorage saaf kar de, to (a) network ki
-  /// wajah se rakha gaya save shuda session bhi ur jata
-  /// hai, aur (b) agar user usi darmiyan login kar ke
-  /// naya session save kar chuka ho, wo bhi ur jata hai —
-  /// phir refresh par dobara login maangta hai, halanke
-  /// login ke waqt sab save ho chuka tha. Memory mein
-  /// session hi na ho (guest 401) to localStorage ko
-  /// haath hi nahi lagta.
+  /// waqt memory mein hai. Agar koi purani chalti hui call
+  /// 401 de aur usi darmiyan user login kar ke naya
+  /// session save kar chuka ho, to bina shart safai naya
+  /// save shuda session bhi ura deti — phir refresh par
+  /// dobara login maangta, halanke login ke waqt sab save
+  /// ho chuka tha. Memory mein session hi na ho to
+  /// localStorage ko haath hi nahi lagta.
   static void clearAdminSession() {
     final secret = _adminSession;
     _adminSession = null;
@@ -369,6 +380,7 @@ static Future<ProductModel?> fetchProduct(String productId) async {
   // kabhi nahi milte. Session na ho (login nahi hua / expire)
   // to saaf error, khaali list nahi.
   static Future<List<OrderModel>> fetchAllOrders() async {
+    _requireAdminSession('Orders dekhne');
     final all    = <OrderModel>[];
     int   offset = 0;
 
@@ -413,6 +425,7 @@ static Future<ProductModel?> fetchProduct(String productId) async {
     String status, {
     String? statusHistoryJson,
   }) async {
+    _requireAdminSession('Order status badalne');
     final uri = _buildUri(
       '/databases/${AppConstants.databaseId}/collections/${AppConstants.ordersCollection}/documents/$id',
     );
@@ -460,6 +473,7 @@ static Future<ProductModel?> fetchProduct(String productId) async {
   // Collection console mein abhi na bani ho (404) to khaali
   // list milti hai — panel chalta rehta hai, crash nahi hota.
   static Future<List<ReviewModel>> fetchAllReviews() async {
+    _requireAdminSession('Reviews dekhne');
     final all    = <ReviewModel>[];
     int   offset = 0;
 
@@ -498,6 +512,7 @@ static Future<ProductModel?> fetchProduct(String productId) async {
   /// pehle se na ho (404) to bhi kamyabi mano — maqsad yehi
   /// tha ke review list mein na rahe.
   static Future<void> deleteReview(String id) async {
+    _requireAdminSession('Review delete karne');
     final uri = _buildUri(
       '/databases/${AppConstants.databaseId}/collections/${AppConstants.reviewsCollection}/documents/$id',
     );

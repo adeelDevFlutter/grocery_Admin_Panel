@@ -28,6 +28,16 @@ class OrdersController extends GetxController {
 
   final RxBool   isLoading    = false.obs;
 
+  /// Aakhri load error — session na ho/expire ho to saaf
+  /// wajah yahan rehti hai; guest list kabhi admin list
+  /// ban kar nahi dikhti.
+  final RxString errorMessage = ''.obs;
+
+  /// Login/logout par badal jati hai. Purani session ki
+  /// chalti hui fetch mukammal ho bhi jaye to us ka
+  /// result nayi session ki list mein nahi lagta.
+  int _sessionGeneration = 0;
+
   // orders_controller.dart — these getters should all be present:
 int get totalOrders    => allOrders.length;
 int get pendingCount   => allOrders.where((o) => o.status == OrderStatus.pending).length;
@@ -60,7 +70,13 @@ double get totalRevenue => allOrders
   @override
   void onInit() {
     super.onInit();
-    loadOrders();
+    // Session restore main() mein controllers se pehle ho
+    // chuka hota hai. Session ho to fresh orders lao;
+    // na ho to guest fetch bilkul nahi — login ke baad
+    // AuthController cache saaf kar ke force-reload karega.
+    if (AppwriteService.hasAdminSession) {
+      loadOrders();
+    }
     ever(activeStatus, (_) => _applyFilter());
     // Search: har keystroke par poori list dobara filter karna lag
     // karta tha — 300ms debounce: user rukne par aik dafa filter.
@@ -74,7 +90,28 @@ double get totalRevenue => allOrders
   /// foran, bina network); khaali/stale ho to [loadOrders] load ya
   /// background refresh karta hai. View ke `build` se call hota hai.
   void ensureLoaded() {
+    if (!AppwriteService.hasAdminSession) {
+      if (_cache.hasData ||
+          allOrders.isNotEmpty ||
+          filteredOrders.isNotEmpty ||
+          isLoading.value) {
+        clearSessionData();
+      }
+      return;
+    }
     loadOrders();
+  }
+
+  /// Logout / session expiry / nayi login se pehle orders
+  /// list + cache bilkul saaf karo. Chalti hui purani
+  /// fetch ka result bhi ab list mein nahi lage ga.
+  void clearSessionData() {
+    _sessionGeneration++;
+    _cache.invalidate();
+    allOrders.clear();
+    filteredOrders.clear();
+    isLoading.value = false;
+    errorMessage.value = '';
   }
 
   /// Orders load karo — cache ke saath (stale-while-revalidate):
@@ -83,6 +120,18 @@ double get totalRevenue => allOrders
   /// khaali cache → network se lao (spinner ke saath).
   /// [forceRefresh] (Refresh button) hamesha network se taza karta hai.
   Future<void> loadOrders({bool forceRefresh = false}) async {
+    if (!AppwriteService.hasAdminSession) {
+      clearSessionData();
+      errorMessage.value =
+          'Admin session nahi hai — dobara login karein, phir orders dikhenge.';
+      // Refresh button explicitly dabaye to service ka saaf
+      // error snackbar mein bhi dikhao; aam ensureLoaded par
+      // guest fetch/snackbar spam nahi.
+      if (forceRefresh) {
+        await _fetchOrders(forceRefresh: true);
+      }
+      return;
+    }
     if (_cache.isFresh && !forceRefresh) {
       if (allOrders.isEmpty && _cache.hasData) {
         allOrders.value = _cache.data!;
@@ -104,27 +153,46 @@ double get totalRevenue => allOrders
     bool silent = false,
     bool forceRefresh = false,
   }) async {
+    final generation = _sessionGeneration;
     if (!silent) isLoading.value = true;
     try {
       final orders = await _cache.getOrFetch(
         fetch: AppwriteService.fetchAllOrders,
         forceRefresh: forceRefresh,
       );
+      // Fetch ke darmiyan logout/login ho gaya ho to purani
+      // session ka result list mein mat lagao.
+      if (generation != _sessionGeneration ||
+          !AppwriteService.hasAdminSession) {
+        return;
+      }
       allOrders.value   = orders;
+      errorMessage.value = '';
       _applyFilter();
     } catch (e) {
-      // Admin session na ho / expire ho gaya ho to user ko saaf
-      // wajah batao — khaali list dekh kar "orders nahi aate"
-      // samajhna ghalat hai; dobara login se theek hota hai.
-      final message = AppwriteService.hasAdminSession
+      if (generation != _sessionGeneration) return;
+      // Admin session na ho / expire ho gaya ho to purani
+      // list bhi saaf karo aur saaf wajah batao — guest ya
+      // stale list dekh kar "orders nahi aate" samajhna
+      // ghalat hai; dobara login se theek hota hai.
+      final hasSession = AppwriteService.hasAdminSession;
+      if (!hasSession) {
+        _cache.invalidate();
+        allOrders.clear();
+        filteredOrders.clear();
+      }
+      final message = hasSession
           ? 'Failed to load orders: $e'
           : 'Admin session nahi hai — dobara login karein, phir orders dikhenge. ($e)';
+      errorMessage.value = message;
       Get.snackbar('Error', message,
           backgroundColor: const Color(0xFFE53935),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM);
     } finally {
-      if (!silent) isLoading.value = false;
+      if (!silent && generation == _sessionGeneration) {
+        isLoading.value = false;
+      }
     }
   }
 
@@ -180,6 +248,16 @@ double get totalRevenue => allOrders
   }
 
 Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
+  final generation = _sessionGeneration;
+  if (!AppwriteService.hasAdminSession) {
+    errorMessage.value =
+        'Admin session nahi hai — dobara login karein, phir order status badlega.';
+    Get.snackbar('Error', errorMessage.value,
+        backgroundColor: const Color(0xFFE53935),
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM);
+    return false;
+  }
   try {
     final order = allOrders.firstWhere((o) => o.id == orderId);
     final oldStatus = order.status;
@@ -213,6 +291,13 @@ Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
       newStatus.name,
       statusHistoryJson: historyJson,
     );
+
+    // Update ke darmiyan logout/login ho gaya ho to purani
+    // session ki local list/cache ko haath na lagao.
+    if (generation != _sessionGeneration ||
+        !AppwriteService.hasAdminSession) {
+      return true;
+    }
 
     // Update local list
     final idx = allOrders.indexWhere((o) => o.id == orderId);
