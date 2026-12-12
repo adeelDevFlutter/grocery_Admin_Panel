@@ -1,13 +1,31 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:grocery_admin/core/services/admin_cache.dart';
 import 'package:grocery_admin/core/services/appwrite_service.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
 import 'package:grocery_admin/modules/products/products_controller.dart';
 
 class OrdersController extends GetxController {
+  /// Orders list ka in-memory cache (TTL 3 minute) — dekho
+  /// `admin_cache.dart`. Har navigation/refresh par poori list dobara
+  /// download hoti thi; ab wapas aane par cached data foran dikhta hai.
+  final _cache = AdminCache<OrderModel>(ttl: const Duration(minutes: 3));
   final RxList<OrderModel> allOrders      = <OrderModel>[].obs;
   final RxList<OrderModel> filteredOrders = <OrderModel>[].obs;
   final RxString activeStatus = 'all'.obs;
+
+  /// Search: customer naam (email) / phone / order id / address.
+  final RxString searchQuery = ''.obs;
+
+  /// Slot filter: 'all' | 'asap' | 'today' | 'tomorrow' | 'dated'.
+  final RxString slotFilter = 'all'.obs;
+
+  /// true ho to list slot ke hisaab se sort hoti hai
+  /// (ASAP pehle, phir sab se nazdeek slot, phir baghair slot);
+  /// false ho to naye orders pehle (default).
+  final RxBool sortBySlot = false.obs;
+
   final RxBool   isLoading    = false.obs;
 
   // orders_controller.dart — these getters should all be present:
@@ -18,72 +36,148 @@ double get totalRevenue => allOrders
     .where((o) => o.status != OrderStatus.cancelled)
     .fold(0.0, (sum, o) => sum + o.totalAmount);
 
+  /// Aaj ke orders (dashboard card) — order ki tareekh aaj ho.
+  int get todayOrdersCount {
+    final now = DateTime.now();
+    return allOrders.where((o) =>
+        o.createdAt.year == now.year &&
+        o.createdAt.month == now.month &&
+        o.createdAt.day == now.day).length;
+  }
+
+  /// Aaj ki revenue (dashboard card) — aaj ke, cancelled nahi.
+  double get todayRevenue {
+    final now = DateTime.now();
+    return allOrders
+        .where((o) =>
+            o.status != OrderStatus.cancelled &&
+            o.createdAt.year == now.year &&
+            o.createdAt.month == now.month &&
+            o.createdAt.day == now.day)
+        .fold(0.0, (sum, o) => sum + o.totalAmount);
+  }
+
   @override
   void onInit() {
     super.onInit();
     loadOrders();
     ever(activeStatus, (_) => _applyFilter());
+    // Search: har keystroke par poori list dobara filter karna lag
+    // karta tha — 300ms debounce: user rukne par aik dafa filter.
+    debounce(searchQuery, (_) => _applyFilter(),
+        time: const Duration(milliseconds: 300));
+    ever(slotFilter, (_) => _applyFilter());
+    ever(sortBySlot, (_) => _applyFilter());
   }
 
-  Future<void> loadOrders() async {
-    isLoading.value = true;
+  /// View khulne par cache check — fresh ho to kuch nahi (navigation
+  /// foran, bina network); khaali/stale ho to [loadOrders] load ya
+  /// background refresh karta hai. View ke `build` se call hota hai.
+  void ensureLoaded() {
+    loadOrders();
+  }
+
+  /// Orders load karo — cache ke saath (stale-while-revalidate):
+  /// fresh cache → foran wapas, koi network/spinner nahi; stale
+  /// cache → purani list foran dikhao, background mein taza karo;
+  /// khaali cache → network se lao (spinner ke saath).
+  /// [forceRefresh] (Refresh button) hamesha network se taza karta hai.
+  Future<void> loadOrders({bool forceRefresh = false}) async {
+    if (_cache.isFresh && !forceRefresh) {
+      if (allOrders.isEmpty && _cache.hasData) {
+        allOrders.value = _cache.data!;
+        _applyFilter();
+      }
+      return;
+    }
+    if (_cache.hasData && !forceRefresh) {
+      // Stale — purani list dikhao, background mein taza karo.
+      allOrders.value = _cache.data!;
+      _applyFilter();
+      unawaited(_fetchOrders(silent: true));
+      return;
+    }
+    await _fetchOrders(forceRefresh: forceRefresh);
+  }
+
+  Future<void> _fetchOrders({
+    bool silent = false,
+    bool forceRefresh = false,
+  }) async {
+    if (!silent) isLoading.value = true;
     try {
-      final orders      = await AppwriteService.fetchAllOrders();
+      final orders = await _cache.getOrFetch(
+        fetch: AppwriteService.fetchAllOrders,
+        forceRefresh: forceRefresh,
+      );
       allOrders.value   = orders;
       _applyFilter();
     } catch (e) {
-      Get.snackbar('Error', 'Failed to load orders: $e',
+      // Admin session na ho / expire ho gaya ho to user ko saaf
+      // wajah batao — khaali list dekh kar "orders nahi aate"
+      // samajhna ghalat hai; dobara login se theek hota hai.
+      final message = AppwriteService.hasAdminSession
+          ? 'Failed to load orders: $e'
+          : 'Admin session nahi hai — dobara login karein, phir orders dikhenge. ($e)';
+      Get.snackbar('Error', message,
           backgroundColor: const Color(0xFFE53935),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM);
     } finally {
-      isLoading.value = false;
+      if (!silent) isLoading.value = false;
     }
   }
 
   void _applyFilter() {
-    if (activeStatus.value == 'all') {
-      filteredOrders.value = allOrders.toList();
-    } else {
-      filteredOrders.value = allOrders
+    var list = allOrders.toList();
+
+    // Status filter
+    if (activeStatus.value != 'all') {
+      list = list
           .where((o) => o.status.name == activeStatus.value)
           .toList();
     }
+
+    // Slot filter
+    if (slotFilter.value != 'all') {
+      list = list
+          .where((o) => o.slotBucket == slotFilter.value)
+          .toList();
+    }
+
+    // Search: naam (email) / phone / order id / address
+    final q = searchQuery.value.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      list = list.where((o) {
+        return o.id.toLowerCase().contains(q) ||
+            o.userEmail.toLowerCase().contains(q) ||
+            o.phone.toLowerCase().contains(q) ||
+            o.address.toLowerCase().contains(q);
+      }).toList();
+    }
+
+    // Sort
+    if (sortBySlot.value) {
+      list.sort((a, b) => _slotSortKey(a).compareTo(_slotSortKey(b)));
+    } else {
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+
+    filteredOrders.value = list;
   }
 
-//   Future<bool> updateStatus(String orderId, OrderStatus status) async {
-//     try {
-//       await AppwriteService.updateOrderStatus(orderId, status.name);
-//       final idx = allOrders.indexWhere((o) => o.id == orderId);
-//       if (idx != -1) {
-//         final o = allOrders[idx];
-//         allOrders[idx] = OrderModel(
-//           id: o.id, userId: o.userId, userEmail: o.userEmail,
-//           phone: o.phone, items: o.items, totalAmount: o.totalAmount,
-//           status: status, address: o.address, createdAt: o.createdAt,
-//         );
-//         _applyFilter();
-//       }
-//       return true;
-//     } catch (e) {
-//       Get.snackbar('Error', e.toString(),
-//           backgroundColor: const Color(0xFFE53935),
-//           colorText: Colors.white,
-//           snackPosition: SnackPosition.BOTTOM);
-//       return false;
-//     }
-//   }
-
-//   // Stats
-//   int get totalOrders   => allOrders.length;
-//   int get pendingCount  => allOrders.where((o) => o.status == OrderStatus.pending).length;
-//   int get deliveredCount => allOrders.where((o) => o.status == OrderStatus.delivered).length;
-//   double get totalRevenue => allOrders
-//       .where((o) => o.status != OrderStatus.cancelled)
-//       .fold(0.0, (sum, o) => sum + o.totalAmount);
-// }
-
-// orders_controller.dart — replace updateStatus method entirely
+  /// Slot sort key: ASAP (0) → aaj/kal ki dated slots (1, waqt
+  /// ke hisaab se) → plain-text slot (2) → koi slot nahi (3).
+  /// Key string compare se ASAP pehle, phir tareekh ascending.
+  String _slotSortKey(OrderModel o) {
+    if (o.isAsap) return '0';
+    final d = o.slotDateTime;
+    if (d != null) {
+      return '1${d.toIso8601String()}';
+    }
+    if (o.deliverySlot.trim().isNotEmpty) return '2';
+    return '3';
+  }
 
 Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
   try {
@@ -106,8 +200,19 @@ Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
       await _adjustStock(order.items, restore: false);
     }
 
-    // Update status in Appwrite
-    await AppwriteService.updateOrderStatus(orderId, newStatus.name);
+    // ── STATUS HISTORY ────────────────────────────────
+    // Nayi entry purani history ke saath likho — aik change
+    // par aik entry (duplicate ho to null → history skip).
+    // `statusHistory` attribute na bana ho to service khud
+    // history ke baghair retry karti hai — update fail nahi
+    // hota. Local copy mein history tab hi badlo jab service
+    // ne history bheji ho.
+    final historyJson = order.nextStatusHistoryJson(newStatus);
+    await AppwriteService.updateOrderStatus(
+      orderId,
+      newStatus.name,
+      statusHistoryJson: historyJson,
+    );
 
     // Update local list
     final idx = allOrders.indexWhere((o) => o.id == orderId);
@@ -117,12 +222,29 @@ Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
         id: o.id, userId: o.userId, userEmail: o.userEmail,
         phone: o.phone, items: o.items, totalAmount: o.totalAmount,
         status: newStatus, address: o.address, createdAt: o.createdAt,
+        note: o.note,
+        deliverySlot: o.deliverySlot,
+        statusHistory: historyJson == null
+            ? o.statusHistory
+            : [
+                ...o.statusHistory,
+                if (o.statusHistory.isEmpty)
+                  OrderStatusEvent(status: 'placed', at: o.createdAt),
+                OrderStatusEvent(status: newStatus.name, at: DateTime.now()),
+              ],
       );
+      // Status change kamyab — local list hi cache hai: waqt naya
+      // kar do taaki agla load dobara download na kare.
+      _cache.markFresh(allOrders);
       _applyFilter();
     }
 
-    // Also update products controller stock values
-    _syncProductsStock();
+    // Products list mein stock ki local sync — pehle yahan poora
+    // `loadProducts()` (dobara ~20 requests) chalta tha; ab sirf
+    // jin items ka stock badla un ka farq lagao, koi download nahi.
+    _syncProductsStockLocally(order.items,
+        wasActive: wasActive, nowCancelled: nowCancelled,
+        wasCancelled: wasCancelled, nowActive: nowActive);
 
     return true;
   } catch (e) {
@@ -162,10 +284,36 @@ Future<void> _adjustStock(
   }
 }
 
-// Reload products so stock shows updated in products table
-void _syncProductsStock() {
+// Order status change ke baad products list mein stock ki LOCAL
+// sync — server par stock `_adjustStock` se pehle hi badal chuka
+// hota hai, is liye yahan poora `loadProducts()` (dobara ~20
+// requests) chalane ki zaroorat nahi. Sirf jin items ka stock badla
+// un ka farq cached products list mein lagao; products list khaali
+// ho to kuch nahi — agla fetch taza stock laayega.
+void _syncProductsStockLocally(
+  List<OrderItemModel> items, {
+  required bool wasActive,
+  required bool nowCancelled,
+  required bool wasCancelled,
+  required bool nowActive,
+}) {
+  int delta = 0;
+  if (wasActive && nowCancelled) {
+    delta = 1; // cancelled → stock wapas
+  } else if (wasCancelled && nowActive) {
+    delta = -1; // dobara active → stock phir kato
+  } else {
+    return; // active → active: stock mein koi farq nahi
+  }
   try {
-    Get.find<ProductsController>().loadProducts();
+    if (!Get.isRegistered<ProductsController>()) return;
+    final productsCtrl = Get.find<ProductsController>();
+    for (final item in items) {
+      productsCtrl.updateStockLocally(
+        productId: item.productId,
+        delta: delta * item.quantity,
+      );
+    }
   } catch (_) {}
 }
 }

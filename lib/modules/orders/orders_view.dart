@@ -14,6 +14,9 @@ class OrdersView extends StatelessWidget {
 @override
 Widget build(BuildContext context) {
   final ctrl = Get.find<OrdersController>();
+  // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+  // background refresh (navigation foran, bina dobara download).
+  ctrl.ensureLoaded();
 
   return AdminLayout(
     currentRoute: '/orders',
@@ -43,7 +46,9 @@ Widget build(BuildContext context) {
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded,
                       color: Colors.grey),
-                  onPressed: ctrl.loadOrders,
+                  // Refresh button hamesha network se taza karta
+                  // hai (cache bypass) — baaki navigation cached.
+                  onPressed: () => ctrl.loadOrders(forceRefresh: true),
                 ),
               ],
             ),
@@ -60,6 +65,7 @@ Widget build(BuildContext context) {
                   _buildTab(ctrl, 'pending', '🕐 Pending'),
                   _buildTab(ctrl, 'confirmed', '✅ Confirmed'),
                   _buildTab(ctrl, 'preparing', '👨‍🍳 Preparing'),
+                  _buildTab(ctrl, 'onTheWay', '🛵 On the way'),
                   _buildTab(ctrl, 'delivered', '🚚 Delivered'),
                   _buildTab(ctrl, 'cancelled', '❌ Cancelled'),
                 ],
@@ -67,6 +73,112 @@ Widget build(BuildContext context) {
             ),
           ),
       
+          // Search (customer naam / phone / order id / address)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE0E0E0)),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 12),
+                  const Icon(Icons.search, color: Colors.grey, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) => ctrl.searchQuery.value = v,
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        hintText:
+                            'Search by customer, phone, order ID or address...',
+                        hintStyle:
+                            TextStyle(color: Colors.grey, fontSize: 14),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Slot filter + sort by slot
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Obx(() => Row(
+                    children: [
+                      _SlotChip(
+                        label: 'All slots',
+                        isActive: ctrl.slotFilter.value == 'all',
+                        onTap: () => ctrl.slotFilter.value = 'all',
+                      ),
+                      _SlotChip(
+                        label: '⚡ ASAP',
+                        isActive: ctrl.slotFilter.value == 'asap',
+                        onTap: () => ctrl.slotFilter.value = 'asap',
+                      ),
+                      _SlotChip(
+                        label: '📅 Today',
+                        isActive: ctrl.slotFilter.value == 'today',
+                        onTap: () => ctrl.slotFilter.value = 'today',
+                      ),
+                      _SlotChip(
+                        label: '📅 Tomorrow',
+                        isActive: ctrl.slotFilter.value == 'tomorrow',
+                        onTap: () => ctrl.slotFilter.value = 'tomorrow',
+                      ),
+                      _SlotChip(
+                        label: '🗓️ Other dates',
+                        isActive: ctrl.slotFilter.value == 'dated',
+                        onTap: () => ctrl.slotFilter.value = 'dated',
+                      ),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => ctrl.sortBySlot.value =
+                            !ctrl.sortBySlot.value,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: ctrl.sortBySlot.value
+                                ? const Color(0xFF1565C0)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: ctrl.sortBySlot.value
+                                    ? const Color(0xFF1565C0)
+                                    : const Color(0xFFE0E0E0)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.sort_rounded,
+                                  size: 15,
+                                  color: ctrl.sortBySlot.value
+                                      ? Colors.white
+                                      : Colors.grey[700]),
+                              const SizedBox(width: 6),
+                              Text('Sort by slot',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: ctrl.sortBySlot.value
+                                          ? Colors.white
+                                          : Colors.grey[700])),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  )),
+            ),
+          ),
+
           // Orders table - This is where the table should be
           Obx(() {
             final filtered = ctrl.filteredOrders;
@@ -169,7 +281,7 @@ class _OrdersTable extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: SizedBox(
             // Prevent columns from becoming too compressed.
-            width: 1100,
+            width: 1280,
             child: Column(
               children: [
                 // Header
@@ -184,6 +296,7 @@ class _OrdersTable extends StatelessWidget {
                       _TH('Address', flex: 3),
                       _TH('Items', flex: 1),
                       _TH('Amount', flex: 2),
+                      _TH('Delivery Slot', flex: 2),
                       _TH('Status', flex: 2),
                       _TH('Actions', flex: 3),
                     ],
@@ -431,6 +544,19 @@ Expanded(
           ),
 
           // ─────────────────────────────────────────────
+          // DELIVERY SLOT
+          // ─────────────────────────────────────────────
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              child: _DeliverySlotChip(order: order),
+            ),
+          ),
+
+          // ─────────────────────────────────────────────
           // STATUS
           // ─────────────────────────────────────────────
           Expanded(
@@ -597,6 +723,24 @@ class _OrderImage extends StatelessWidget {
     );
   }
 }
+// Dropdown / badge mein status ka khoobsurat naam.
+String _statusLabel(OrderStatus s) {
+  switch (s) {
+    case OrderStatus.pending:
+      return 'Pending';
+    case OrderStatus.confirmed:
+      return 'Confirmed';
+    case OrderStatus.preparing:
+      return 'Preparing';
+    case OrderStatus.onTheWay:
+      return 'On the way';
+    case OrderStatus.delivered:
+      return 'Delivered';
+    case OrderStatus.cancelled:
+      return 'Cancelled';
+  }
+}
+
 // ── STATUS DROPDOWN ───────────────────────────────────
 class _StatusDropdown extends StatelessWidget {
   final OrderModel order;
@@ -609,6 +753,7 @@ class _StatusDropdown extends StatelessWidget {
       OrderStatus.pending:   {'color': 0xFFFF9800, 'bg': 0xFFFFF3E0},
       OrderStatus.confirmed: {'color': 0xFF1565C0, 'bg': 0xFFE3F2FD},
       OrderStatus.preparing: {'color': 0xFF7B1FA2, 'bg': 0xFFF3E5F5},
+      OrderStatus.onTheWay:  {'color': 0xFF00897B, 'bg': 0xFFE0F2F1},
       OrderStatus.delivered: {'color': 0xFF2E7D32, 'bg': 0xFFE8F5E9},
       OrderStatus.cancelled: {'color': 0xFFE53935, 'bg': 0xFFFFEBEE},
     };
@@ -635,7 +780,7 @@ class _StatusDropdown extends StatelessWidget {
             .map((s) => DropdownMenuItem(
                   value: s,
                   child: Text(
-                    s.name[0].toUpperCase() + s.name.substring(1),
+                    _statusLabel(s),
                     style: const TextStyle(
                         fontSize: 13, color: Color(0xFF1A1A2E)),
                   ),
@@ -705,6 +850,7 @@ _infoGrid([
   ['Phone',    order.phone],
   ['Address',  order.address],
   ['Date',     date],
+  ['Delivery Slot', _slotDisplayText(order)],
 ]),
 
 // ── CUSTOMER NOTE (only when present) ─────────────
@@ -768,6 +914,15 @@ if (order.note.trim().isNotEmpty) ...[
     ),
   ),
 ],
+
+const SizedBox(height: 20),
+const Text('Delivery Timeline',
+    style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF1A1A2E))),
+const SizedBox(height: 10),
+_StatusTimeline(events: order.timelineEvents),
 
 const SizedBox(height: 20),
 const Text('Items',
@@ -885,6 +1040,208 @@ Padding(
           ],
         ),
       )).toList(),
+    );
+  }
+}
+
+// ── DELIVERY SLOT HELPERS ─────────────────────────────
+/// Slot ka display text: ASAP → "ASAP — Jald az jald";
+/// ISO date-time → "12 Dec, 02:00 PM"; plain text → waisa hi.
+String _slotDisplayText(OrderModel order) {
+  if (order.isAsap) return 'ASAP — Jald az jald';
+  final d = order.slotDateTime;
+  if (d != null) return DateFormat('dd MMM, hh:mm a').format(d);
+  return order.slotLabel;
+}
+
+/// List row mein slot chip: ASAP amber, aaj green, kal blue,
+/// koi aur date grey.
+class _DeliverySlotChip extends StatelessWidget {
+  final OrderModel order;
+  const _DeliverySlotChip({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final bucket = order.slotBucket;
+    final int color;
+    final int bg;
+    if (order.isAsap) {
+      color = 0xFFFF8F00;
+      bg = 0xFFFFF3E0;
+    } else if (bucket == 'today') {
+      color = 0xFF2E7D32;
+      bg = 0xFFE8F5E9;
+    } else if (bucket == 'tomorrow') {
+      color = 0xFF1565C0;
+      bg = 0xFFE3F2FD;
+    } else {
+      color = 0xFF616161;
+      bg = 0xFFEEEEEE;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Color(bg),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            order.isAsap
+                ? Icons.bolt_rounded
+                : Icons.calendar_today_rounded,
+            size: 12,
+            color: Color(color),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              _slotDisplayText(order),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(color),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Slot filter chip (orders list ke upar).
+class _SlotChip extends StatelessWidget {
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+  const _SlotChip({
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.only(right: 8),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: isActive ? const Color(0xFF4CAF50) : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+                color: isActive
+                    ? const Color(0xFF4CAF50)
+                    : const Color(0xFFE0E0E0)),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isActive ? Colors.white : Colors.grey[700])),
+        ),
+      );
+}
+
+// ── STATUS TIMELINE (order detail) ────────────────────
+/// statusHistory se bani timeline — Placed → Confirmed →
+/// Preparing → On the way → Delivered (ya Cancelled).
+/// History na ho to `placed` + current status dikhta hai.
+class _StatusTimeline extends StatelessWidget {
+  final List<OrderStatusEvent> events;
+  const _StatusTimeline({required this.events});
+
+  // Keys normalized hain (lowercase, baghair space/underscore)
+  // taaki 'on the way' / 'on_the_way' / 'onTheWay' sab milen.
+  static const _labels = {
+    'placed': 'Placed',
+    'pending': 'Placed',
+    'confirmed': 'Confirmed',
+    'preparing': 'Preparing',
+    'ontheway': 'On the way',
+    'delivered': 'Delivered',
+    'cancelled': 'Cancelled',
+  };
+
+  static String _labelFor(String status) {
+    final key =
+        status.toLowerCase().replaceAll(RegExp(r'[\s_]'), '');
+    return _labels[key] ?? status;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F8F8),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFEEEEEE)),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < events.length; i++)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: i == events.length - 1
+                            ? const Color(0xFF4CAF50)
+                            : const Color(0xFFBDBDBD),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    if (i != events.length - 1)
+                      Container(
+                        width: 2,
+                        height: 22,
+                        color: const Color(0xFFE0E0E0),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _labelFor(events[i].status),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: i == events.length - 1
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: const Color(0xFF1A1A2E),
+                          ),
+                        ),
+                        Text(
+                          DateFormat('dd MMM, hh:mm a')
+                              .format(events[i].at),
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

@@ -13,6 +13,9 @@ class ProductsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = Get.find<ProductsController>();
+    // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+    // background refresh (navigation foran, bina dobara download).
+    ctrl.ensureLoaded();
 
     return AdminLayout(
       currentRoute: '/products',
@@ -43,7 +46,9 @@ class ProductsView extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.refresh_rounded,
                           color: Colors.grey),
-                      onPressed: ctrl.loadProducts,
+                      // Refresh button hamesha network se taza karta
+                      // hai (cache bypass) — baaki navigation cached.
+                      onPressed: () => ctrl.loadProducts(forceRefresh: true),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
@@ -111,7 +116,7 @@ class ProductsView extends StatelessWidget {
                       onChanged: (v) => ctrl.searchQuery.value = v,
                       decoration: const InputDecoration(
                         border: InputBorder.none,
-                        hintText: 'Search products...',
+                        hintText: 'Search products, brand...',
                         hintStyle:
                             TextStyle(color: Colors.grey, fontSize: 14),
                       ),
@@ -120,6 +125,60 @@ class ProductsView extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+
+          // Low stock only toggle
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            child: Obx(() => Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => ctrl.lowStockOnly.value =
+                          !ctrl.lowStockOnly.value,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: ctrl.lowStockOnly.value
+                              ? const Color(0xFFE53935)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: ctrl.lowStockOnly.value
+                                  ? const Color(0xFFE53935)
+                                  : const Color(0xFFE0E0E0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                                size: 15,
+                                color: ctrl.lowStockOnly.value
+                                    ? Colors.white
+                                    : const Color(0xFFE53935)),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Low stock only (${ctrl.lowOrOutCount})',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: ctrl.lowStockOnly.value
+                                      ? Colors.white
+                                      : Colors.grey[700]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${ctrl.outOfStockCount} out of stock  •  '
+                      '${ctrl.lowStockCount} low stock',
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.grey),
+                    ),
+                  ],
+                )),
           ),
 
           // Table
@@ -365,23 +424,67 @@ class _ProductRow extends StatelessWidget {
               ),
             ),
           ),
-          // Price
+          // Price — discounted price when a discount is set, with the
+          // original price struck through underneath. No discount = same
+          // as before, nothing changes.
           Expanded(
             flex: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text('Rs ${product.price.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w700)),
+              child: product.hasDiscount
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Rs ${product.discountedPrice}',
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700)),
+                        Text('Rs ${product.price.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                                decoration:
+                                    TextDecoration.lineThrough)),
+                      ],
+                    )
+                  : Text('Rs ${product.price.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700)),
             ),
           ),
-          // Stock
+          // Stock — kam/khatam stock saaf nazar aaye
           Expanded(
             flex: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text('${product.stock}',
-                  style: const TextStyle(fontSize: 13)),
+              child: Row(
+                children: [
+                  Text('${product.stock}',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: product.stock <= 10
+                              ? FontWeight.w800
+                              : FontWeight.w400,
+                          color: product.stock <= 0
+                              ? const Color(0xFFE53935)
+                              : product.stock <= 10
+                                  ? const Color(0xFFFF8F00)
+                                  : const Color(0xFF1A1A2E))),
+                  if (product.stock <= 10) ...[
+                    const SizedBox(width: 6),
+                    _Badge(
+                      label: product.stock <= 0 ? 'Out' : 'Low',
+                      color: product.stock <= 0
+                          ? const Color(0xFFE53935)
+                          : const Color(0xFFFF8F00),
+                      bg: product.stock <= 0
+                          ? const Color(0xFFFFEBEE)
+                          : const Color(0xFFFFF3E0),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           // Status
@@ -409,6 +512,11 @@ class _ProductRow extends StatelessWidget {
                         label: '⭐ Featured',
                         color: Color(0xFFE65100),
                         bg: Color(0xFFFFF3E0)),
+                  if (product.discountPercent > 0)
+                    _Badge(
+                        label: '${product.discountPercent}% off',
+                        color: const Color(0xFF00695C),
+                        bg: const Color(0xFFE0F2F1)),
                 ],
               ),
             ),
@@ -555,6 +663,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   final _name        = TextEditingController();
   final _name_ur   = TextEditingController();
   final _price       = TextEditingController();
+  final _discount    = TextEditingController();
   final _stock       = TextEditingController();
   final _unit        = TextEditingController();
   final _description = TextEditingController();
@@ -581,6 +690,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       _name.text   = p.name;
       _name_ur.text = p.name_ur;
       _price.text  = p.price.toString();
+      _discount.text = p.discountPercent.toString();
       _stock.text  = p.stock.toString();
       _unit.text   = p.unit;
       _description.text = p.description;
@@ -593,12 +703,15 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       if (p.imageId.isNotEmpty) {
         _previewUrl = AppConstants.imageUrl(p.imageId);
       }
+    } else {
+      // New product: no discount by default (feature is inert at 0).
+      _discount.text = '0';
     }
   }
 
   @override
   void dispose() {
-    _name.dispose(); _name_ur.dispose(); _price.dispose(); _stock.dispose();
+    _name.dispose(); _name_ur.dispose(); _price.dispose(); _discount.dispose(); _stock.dispose();
     _unit.dispose(); _description.dispose(); _description_ur.dispose();  _brand.dispose(); _brand_ur.dispose();
     super.dispose();
   }
@@ -629,6 +742,22 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       return;
     }
 
+    // Discount must be a whole number 0–100. Empty, non-numeric, negative
+    // or > 100 blocks the save with a clear error.
+    final discountText = _discount.text.trim();
+    final discount = int.tryParse(discountText);
+    if (discountText.isEmpty ||
+        discount == null ||
+        discount < 0 ||
+        discount > 100) {
+      Get.snackbar('Error',
+          'Discount must be a whole number between 0 and 100 (0 = no discount)',
+          backgroundColor: const Color(0xFFE53935),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
+
     setState(() => _saving = true);
 
     final product = ProductModel(
@@ -636,6 +765,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       name:        _name.text.trim(),
       name_ur:     _name_ur.text.trim(),
       price:       double.tryParse(_price.text) ?? 0,
+      discountPercent: discount,
       stock:       int.tryParse(_stock.text) ?? 0,
       unit:        _unit.text.trim(),
       description: _description.text.trim(),
@@ -728,13 +858,51 @@ const SizedBox(height: 14),
                       Expanded(
                           child: _field('Price (Rs) *', _price,
                               hint: '250',
-                              type: TextInputType.number)),
+                              type: TextInputType.number,
+                              onChanged: (_) => setState(() {}))),
                       const SizedBox(width: 14),
                       Expanded(
                           child: _field('Stock *', _stock,
                               hint: '100',
                               type: TextInputType.number)),
                     ]),
+                    const SizedBox(height: 14),
+
+                    // Discount % — 0 = no discount. The preview on the
+                    // right shows the price customers will see.
+                    Row(children: [
+                      Expanded(
+                          child: _field('Discount (%)', _discount,
+                              hint: '0',
+                              type: TextInputType.number,
+                              onChanged: (_) => setState(() {}))),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _label('After discount'),
+                            const SizedBox(height: 6),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 12),
+                              child: Text(_discountPreview(),
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF1A1A2E))),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ]),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                          '0 = no discount. Discounts are not in use yet — set a % only when the store is ready for it.',
+                          style:
+                              TextStyle(fontSize: 11, color: Colors.grey)),
+                    ),
                     const SizedBox(height: 14),
 
                     Row(children: [
@@ -947,8 +1115,22 @@ const SizedBox(height: 14),
     );
   }
 
+  /// Live preview of the price after discount, from the current Price and
+  /// Discount fields. Invalid discount input shows the plain price.
+  String _discountPreview() {
+    final price = double.tryParse(_price.text.trim()) ?? 0;
+    final discount = int.tryParse(_discount.text.trim());
+    if (discount == null || discount <= 0 || discount > 100) {
+      return 'Rs ${price.toStringAsFixed(0)} (no discount)';
+    }
+    final after = (price * (100 - discount) / 100).round();
+    return 'Rs $after (was Rs ${price.toStringAsFixed(0)})';
+  }
+
   Widget _field(String label, TextEditingController ctrl,
-      {String hint = '', TextInputType type = TextInputType.text}) =>
+      {String hint = '',
+      TextInputType type = TextInputType.text,
+      void Function(String)? onChanged}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -957,6 +1139,7 @@ const SizedBox(height: 14),
           TextField(
             controller: ctrl,
             keyboardType: type,
+            onChanged: onChanged,
             decoration: _inputDec().copyWith(hintText: hint),
           ),
         ],

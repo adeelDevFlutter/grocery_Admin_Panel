@@ -399,6 +399,12 @@ class _DashboardViewState extends State<DashboardView> {
     final ordersCtrl   = Get.find<OrdersController>();
     final productsCtrl = Get.find<ProductsController>();
     final messagesCtrl = Get.find<MessagesController>();
+    // Cache check — fresh ho to kuch nahi, khaali/stale ho to load ya
+    // background refresh (Dashboard foran dikhta hai, bina dobara
+    // download). Login ke waqt ka orders fetch session na hone par
+    // fail ho sakta hai — yahan dobara koshish ho jati hai.
+    ordersCtrl.ensureLoaded();
+    productsCtrl.ensureLoaded();
 
     return AdminLayout(
       currentRoute: '/dashboard',
@@ -502,8 +508,10 @@ class _DashboardViewState extends State<DashboardView> {
                           : const Icon(Icons.refresh_rounded,
                               color: Colors.grey),
                       onPressed: () {
-                        ordersCtrl.loadOrders();
-                        productsCtrl.loadProducts();
+                        // Refresh button hamesha network se taza karta
+                        // hai (cache bypass) — baaki navigation cached.
+                        ordersCtrl.loadOrders(forceRefresh: true);
+                        productsCtrl.loadProducts(forceRefresh: true);
                         messagesCtrl.loadMessages();
                       },
                     )),
@@ -544,6 +552,13 @@ class _DashboardViewState extends State<DashboardView> {
                   bg: const Color(0xFFE8F5E9),
                 ),
                 _StatCard(
+                  label: 'Today\'s Orders',
+                  value: '${ordersCtrl.todayOrdersCount}',
+                  icon: Icons.today_outlined,
+                  color: const Color(0xFF0288D1),
+                  bg: const Color(0xFFE1F5FE),
+                ),
+                _StatCard(
                   label: 'Total Orders',
                   value: '${ordersCtrl.totalOrders}',
                   icon: Icons.receipt_long_outlined,
@@ -558,17 +573,24 @@ class _DashboardViewState extends State<DashboardView> {
                   bg: const Color(0xFFFFF3E0),
                 ),
                 _StatCard(
-                  label: 'Total Revenue',
+                  label: 'Today\'s Revenue',
                   value:
-                      'Rs ${NumberFormat('#,###').format(ordersCtrl.totalRevenue)}',
+                      'Rs ${NumberFormat('#,###').format(ordersCtrl.todayRevenue)}',
                   icon: Icons.payments_outlined,
                   color: const Color(0xFF7B1FA2),
                   bg: const Color(0xFFF3E5F5),
                 ),
                 _StatCard(
-                  label: 'Low Stock Items',
+                  label: 'Total Revenue',
                   value:
-                      '${productsCtrl.allProducts.where((p) => p.stock <= 10).length}',
+                      'Rs ${NumberFormat('#,###').format(ordersCtrl.totalRevenue)}',
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: const Color(0xFF6A1B9A),
+                  bg: const Color(0xFFF3E5F5),
+                ),
+                _StatCard(
+                  label: 'Low / Out of Stock',
+                  value: '${productsCtrl.lowOrOutCount}',
                   icon: Icons.warning_amber_outlined,
                   color: const Color(0xFFE53935),
                   bg: const Color(0xFFFFEBEE),
@@ -1031,6 +1053,14 @@ class _StatCard extends StatelessWidget {
   }
 }
 
+/// Recent orders table mein slot ka chhota text.
+String _miniSlotText(OrderModel o) {
+  if (o.isAsap) return 'ASAP';
+  final d = o.slotDateTime;
+  if (d != null) return DateFormat('dd MMM, hh:mm a').format(d);
+  return o.slotLabel;
+}
+
 // ── ORDERS TABLE ─────────────────────────────────────
 class _OrdersTable extends StatelessWidget {
   final List<OrderModel> orders;
@@ -1045,8 +1075,9 @@ class _OrdersTable extends StatelessWidget {
         0: FlexColumnWidth(1.2),
         1: FlexColumnWidth(2),
         2: FlexColumnWidth(1.2),
-        3: FlexColumnWidth(1),
-        4: FlexColumnWidth(1.2),
+        3: FlexColumnWidth(1.4),
+        4: FlexColumnWidth(1),
+        5: FlexColumnWidth(1.2),
       },
       children: [
         TableRow(
@@ -1056,7 +1087,7 @@ class _OrdersTable extends StatelessWidget {
               bottom: BorderSide(color: Color(0xFFEEEEEE)),
             ),
           ),
-          children: ['Order ID', 'Customer', 'Amount', 'Status', 'Date']
+          children: ['Order ID', 'Customer', 'Amount', 'Delivery Slot', 'Status', 'Date']
               .map((h) => Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -1091,6 +1122,7 @@ class _OrdersTable extends StatelessWidget {
                 'Rs ${o.totalAmount.toStringAsFixed(0)}',
                 bold: true,
               ),
+              _cell(_miniSlotText(o), muted: true),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -1150,6 +1182,11 @@ class _StatusBadge extends StatelessWidget {
         'color': 0xFF7B1FA2,
         'bg': 0xFFF3E5F5,
         'label': 'Preparing',
+      },
+      OrderStatus.onTheWay: {
+        'color': 0xFF00897B,
+        'bg': 0xFFE0F2F1,
+        'label': 'On the way',
       },
       OrderStatus.delivered: {
         'color': 0xFF2E7D32,

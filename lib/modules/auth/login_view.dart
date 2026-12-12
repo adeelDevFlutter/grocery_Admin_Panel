@@ -135,10 +135,13 @@ class _LoginViewState extends State<LoginView> {
                             const Icon(Icons.error_outline,
                                 color: Color(0xFFE53935), size: 16),
                             const SizedBox(width: 8),
-                            Text(_ctrl.error.value,
-                                style: const TextStyle(
-                                    color: Color(0xFFE53935),
-                                    fontSize: 13)),
+                            Expanded(
+                              child: Text(_ctrl.error.value,
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                      color: Color(0xFFE53935),
+                                      fontSize: 13)),
+                            ),
                           ],
                         ),
                       )),

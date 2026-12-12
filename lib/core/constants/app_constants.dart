@@ -5,6 +5,7 @@ class AppConstants {
   static const String databaseId = '6a14c8ec001f0b6a8a86';
   static const String productsCollection = 'products';
   static const String ordersCollection   = 'orders';
+  static const String reviewsCollection  = '6b1b1532001b80545b89'; // Aadi console se banayi — auto-generated Collection ID (`reviews` nahi)
   static const String bucketId = 'product_images';
 
   // ── ADMIN CREDENTIALS (static for now) ───────────────
