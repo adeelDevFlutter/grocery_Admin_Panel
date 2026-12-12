@@ -16,6 +16,14 @@ class _LoginViewState extends State<LoginView> {
   final _ctrl     = Get.find<AuthController>();
 
   @override
+  void initState() {
+    super.initState();
+    // Yaad rakha email prefill karo (remember me) —
+    // password hamesha khaali, wo kabhi save nahi hota.
+    _email.text = _ctrl.rememberedEmail;
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _password.dispose();

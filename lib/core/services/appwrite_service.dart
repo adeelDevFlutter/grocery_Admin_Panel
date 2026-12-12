@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:grocery_admin/core/services/fcm_service.dart';
+import 'package:grocery_admin/core/services/session_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/data/models/product_model.dart';
@@ -36,14 +38,24 @@ class AppwriteService {
   //
   // NOTE: session sirf ORDERS + REVIEWS wali calls par lagta hai.
   // Products wali calls pehle jaisi guest rehti hain, taaki
-  // products ka kaam bilkul na badle. Session in-memory hai —
-  // page refresh par dobara login karna hota hai (pehle bhi
-  // login in-memory tha, is liye ye naya rule nahi).
+  // products ka kaam bilkul na badle.
+  //
+  // REMEMBER ME: login ke baad session secret browser ke
+  // localStorage mein save ho jata hai (SessionStore), is
+  // liye refresh/revisit par dobara login nahi karna parta.
+  // Password kabhi save nahi hota. App start par save
+  // shuda session restore + verify hota hai (restoreAdminSession);
+  // logout/expire par localStorage se bhi saaf ho jata hai.
   static String? _adminSession;
 
   /// Admin Appwrite session bana hua hai ya nahi.
   static bool get hasAdminSession =>
       _adminSession != null && _adminSession!.isNotEmpty;
+
+  /// Maujooda session secret (login ke baad SessionStore
+  /// mein save karne ke liye). Na ho to null.
+  static String? get adminSessionSecret =>
+      hasAdminSession ? _adminSession : null;
 
   static Map<String, String> get _adminHeaders => {
     ..._headers,
@@ -140,22 +152,64 @@ class AppwriteService {
     }
   }
 
-  /// Admin session khatam karo (logout). Best-effort — server
-  /// fail ho bhi jaye to local session hamesha saaf hota hai.
-  static Future<void> deleteAdminSession() async {
-    if (!hasAdminSession) return;
+  /// Save shuda (localStorage wala) session restore karo
+  /// aur Appwrite se verify karo — app start par chalta hai.
+  ///
+  /// Kamyabi par user ki ID return hoti hai (caller phir
+  /// admin-ID gate check karta hai). Session expire/ghalat
+  /// ho (401/403) to localStorage se bhi saaf kar ke null.
+  /// Network masla ho (internet nahi / timeout) to session
+  /// save rehne do aur null return karo — login screen
+  /// dikhe gi, lekin agli refresh par dobara try hoga;
+  /// sirf internet ki wajah se yaad rakha session zaya
+  /// nahi hona chahiye.
+  static Future<String?> restoreAdminSession(String secret) async {
+    _adminSession = secret;
     try {
-      await http.delete(
-        Uri.parse('${AppConstants.endpoint}/account/sessions/current'),
-        headers: _adminHeaders,
-      );
-    } catch (_) {}
-    _adminSession = null;
+      final meRes = await http
+          .get(
+            Uri.parse('${AppConstants.endpoint}/account'),
+            headers: _adminHeaders,
+          )
+          .timeout(const Duration(seconds: 8));
+      if (meRes.statusCode == 200) {
+        final meBody = jsonDecode(meRes.body) as Map<String, dynamic>;
+        return meBody['\$id']?.toString() ?? '';
+      }
+      // Session asal mein khatam/ghalat hai — saaf karo.
+      _adminSession = null;
+      await SessionStore.clearSession();
+      return null;
+    } catch (_) {
+      // Network/timeout — save shuda session rehne do.
+      _adminSession = null;
+      return null;
+    }
   }
 
-  /// Local session foran saaf karo (401 aane par).
+  /// Admin session khatam karo (logout). Best-effort — server
+  /// fail ho bhi jaye to local session hamesha saaf hota hai,
+  /// localStorage wala bhi (warna refresh par session
+  /// wapas aa jata).
+  static Future<void> deleteAdminSession() async {
+    if (hasAdminSession) {
+      try {
+        await http.delete(
+          Uri.parse('${AppConstants.endpoint}/account/sessions/current'),
+          headers: _adminHeaders,
+        );
+      } catch (_) {}
+    }
+    _adminSession = null;
+    await SessionStore.clearSession();
+  }
+
+  /// Local session foran saaf karo (401 aane par) —
+  /// localStorage wala bhi, taaki expire session refresh
+  /// par dobara restore na ho.
   static void clearAdminSession() {
     _adminSession = null;
+    unawaited(SessionStore.clearSession());
   }
 
   static Uri _buildUri(String path, {List<Map<String, dynamic>>? queries}) {

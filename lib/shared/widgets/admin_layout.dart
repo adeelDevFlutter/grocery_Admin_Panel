@@ -123,8 +123,12 @@ class _Sidebar extends StatelessWidget {
               activeIcon: Icons.logout_rounded,
               label: 'Sign Out',
               isActive: false,
-              onTap: () {
-                Get.find<AuthController>().logout();
+              onTap: () async {
+                // Logout mukammal honay do (save shuda
+                // session localStorage se saaf) phir login
+                // par jao — warna foran refresh karne se
+                // session wapas aa sakta tha.
+                await Get.find<AuthController>().logout();
                 Get.offAllNamed('/login');
               },
             ),
