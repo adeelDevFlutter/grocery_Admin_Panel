@@ -31,6 +31,13 @@ class AdminCache<T> {
   DateTime? _fetchedAt;
   Future<List<T>>? _inFlight;
 
+  /// Cache ki generation — [invalidate] par badh jati hai.
+  /// Logout/login ke darmiyan purani session ki chalti hui
+  /// fetch mukammal ho bhi jaye to us ka result nayi
+  /// session ke cache mein nahi ghus sakta.
+  int _generation = 0;
+  int? _inFlightGeneration;
+
   bool get hasData => _data != null;
 
   bool get isFresh =>
@@ -52,19 +59,38 @@ class AdminCache<T> {
     bool forceRefresh = false,
   }) {
     if (!forceRefresh && isFresh) return Future.value(_data!);
+    final generation = _generation;
     final inFlight = _inFlight;
-    if (inFlight != null) return inFlight;
-    final future = fetch();
-    _inFlight = future;
-    return future.then((fresh) {
-      _data = fresh;
-      _fetchedAt = DateTime.now();
-      _inFlight = null;
+    if (inFlight != null && _inFlightGeneration == generation) {
+      return inFlight;
+    }
+
+    late final Future<List<T>> future;
+    future = fetch().then((fresh) {
+      // Fetch ke darmiyan logout/login par cache invalidate
+      // ho gaya ho to purani session ka result cache mein
+      // mat rakho — caller ko result mil sakta hai, lekin
+      // controller bhi session generation check kar ke use
+      // list mein nahi lagata.
+      if (_generation == generation) {
+        _data = fresh;
+        _fetchedAt = DateTime.now();
+      }
+      if (identical(_inFlight, future)) {
+        _inFlight = null;
+        _inFlightGeneration = null;
+      }
       return fresh;
     }, onError: (Object e) {
-      _inFlight = null;
+      if (identical(_inFlight, future)) {
+        _inFlight = null;
+        _inFlightGeneration = null;
+      }
       throw e;
     });
+    _inFlight = future;
+    _inFlightGeneration = generation;
+    return future;
   }
 
   /// Mutation (save/delete/status change) ke baad: local list hi
@@ -76,8 +102,14 @@ class AdminCache<T> {
     _fetchedAt = DateTime.now();
   }
 
+  /// Cache bilkul saaf karo. Chalti hui fetch ka result bhi
+  /// ab cache mein nahi aaye ga aur agli fetch us purani
+  /// in-flight request ko reuse nahi kare gi.
   void invalidate() {
+    _generation++;
     _data = null;
     _fetchedAt = null;
+    _inFlight = null;
+    _inFlightGeneration = null;
   }
 }

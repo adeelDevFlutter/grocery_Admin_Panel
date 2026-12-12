@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/core/services/appwrite_service.dart';
 import 'package:grocery_admin/core/services/session_store.dart';
+import 'package:grocery_admin/modules/orders/orders_controller.dart';
+import 'package:grocery_admin/modules/reviews/reviews_controller.dart';
 
 class AuthController extends GetxController {
   final RxBool isLoggedIn = false.obs;
@@ -11,6 +15,37 @@ class AuthController extends GetxController {
   /// Yaad rakha hua email — login screen par prefill ke
   /// liye (secret nahi hai). Password kabhi save nahi hota.
   String rememberedEmail = '';
+
+  /// Orders/reviews ka session-bound data saaf karo.
+  /// App start par restore ke waqt controllers abhi
+  /// registered nahi hote — tab kuch nahi hota, un ka
+  /// onInit session dekh kar khud fresh load karega.
+  void _clearSessionData() {
+    if (Get.isRegistered<OrdersController>()) {
+      Get.find<OrdersController>().clearSessionData();
+    }
+    if (Get.isRegistered<ReviewsController>()) {
+      Get.find<ReviewsController>().clearSessionData();
+    }
+  }
+
+  /// Login/restore kamyab hote hi purana cache saaf kar ke
+  /// orders/reviews zabardasti fresh load karo. Is se
+  /// manual login ke baad guest/stale list kabhi admin
+  /// list ban kar nahi dikhti.
+  void _reloadSessionData() {
+    _clearSessionData();
+    if (Get.isRegistered<OrdersController>()) {
+      unawaited(
+        Get.find<OrdersController>().loadOrders(forceRefresh: true),
+      );
+    }
+    if (Get.isRegistered<ReviewsController>()) {
+      unawaited(
+        Get.find<ReviewsController>().loadReviews(forceRefresh: true),
+      );
+    }
+  }
 
   /// App start par save shuda session restore karo
   /// (remember me). Session valid ho aur admin ka hi ho
@@ -23,23 +58,33 @@ class AuthController extends GetxController {
     try {
       rememberedEmail = await SessionStore.readEmail();
       final secret = await SessionStore.readSession();
-      if (secret == null) return;
+      if (secret == null) {
+        _clearSessionData();
+        return;
+      }
 
       final userId = await AppwriteService.restoreAdminSession(secret);
-      if (userId == null) return; // expire/network — login screen
+      if (userId == null) {
+        // expire/network — login screen, purana data bhi nahi
+        _clearSessionData();
+        return;
+      }
 
       // Save shuda session admin ka nahi hai — khatam karo,
       // panel mein ghusne na do (login wala hi gate).
       if (userId != AppConstants.adminUserId) {
         await AppwriteService.deleteAdminSession();
+        _clearSessionData();
         return;
       }
 
       isLoggedIn.value = true;
+      _reloadSessionData();
     } catch (_) {
       // Restore fail ho to bhi app login screen se khule —
       // crash kabhi nahi.
       isLoggedIn.value = false;
+      _clearSessionData();
     }
   }
 
@@ -75,11 +120,13 @@ class AuthController extends GetxController {
       // hai — panel mein ghusne na do, session khatam karo.
       if (userId != AppConstants.adminUserId) {
         await AppwriteService.deleteAdminSession();
+        _clearSessionData();
         error.value   = 'Ye admin account nahi hai';
         loading.value = false;
         return false;
       }
     } catch (e) {
+      _clearSessionData();
       error.value =
           'Login nahi hua: $e '
           'Email/password check karein. Console mein admin ka '
@@ -111,6 +158,7 @@ class AuthController extends GetxController {
     } catch (_) {}
 
     isLoggedIn.value = true;
+    _reloadSessionData();
     loading.value    = false;
     return true;
   }
@@ -123,6 +171,7 @@ class AuthController extends GetxController {
     // session bhi saaf karta hai — refresh par session
     // wapas nahi aaye ga. Email prefill ke liye rehta hai.
     isLoggedIn.value = false;
+    _clearSessionData();
     await AppwriteService.deleteAdminSession();
   }
 }

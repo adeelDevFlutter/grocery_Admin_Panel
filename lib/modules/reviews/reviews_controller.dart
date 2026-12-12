@@ -33,6 +33,16 @@ class ReviewsController extends GetxController {
 
   final RxBool isLoading = false.obs;
 
+  /// Aakhri load error — session na ho/expire ho to saaf
+  /// wajah yahan rehti hai; guest list kabhi admin list
+  /// ban kar nahi dikhti.
+  final RxString errorMessage = ''.obs;
+
+  /// Login/logout par badal jati hai. Purani session ki
+  /// chalti hui fetch mukammal ho bhi jaye to us ka
+  /// result nayi session ki list mein nahi lagta.
+  int _sessionGeneration = 0;
+
   int get totalReviews => allReviews.length;
 
   double get averageRating {
@@ -55,7 +65,13 @@ class ReviewsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadReviews();
+    // Session restore main() mein controllers se pehle ho
+    // chuka hota hai. Session ho to fresh reviews lao;
+    // na ho to guest fetch bilkul nahi — login ke baad
+    // AuthController cache saaf kar ke force-reload karega.
+    if (AppwriteService.hasAdminSession) {
+      loadReviews();
+    }
     // Search: har keystroke par dobara filter lag karta tha —
     // 300ms debounce: user rukne par aik dafa filter.
     debounce(searchQuery, (_) => _applyFilter(),
@@ -68,7 +84,30 @@ class ReviewsController extends GetxController {
   /// foran, bina network); khaali/stale ho to [loadReviews] load ya
   /// background refresh karta hai. View ke `build` se call hota hai.
   void ensureLoaded() {
+    if (!AppwriteService.hasAdminSession) {
+      if (_cache.hasData ||
+          allReviews.isNotEmpty ||
+          filteredReviews.isNotEmpty ||
+          productNames.isNotEmpty ||
+          isLoading.value) {
+        clearSessionData();
+      }
+      return;
+    }
     loadReviews();
+  }
+
+  /// Logout / session expiry / nayi login se pehle reviews
+  /// list + cache bilkul saaf karo. Chalti hui purani
+  /// fetch ka result bhi ab list mein nahi lage ga.
+  void clearSessionData() {
+    _sessionGeneration++;
+    _cache.invalidate();
+    allReviews.clear();
+    filteredReviews.clear();
+    productNames.clear();
+    isLoading.value = false;
+    errorMessage.value = '';
   }
 
   /// Reviews load karo — cache ke saath (stale-while-revalidate):
@@ -77,6 +116,18 @@ class ReviewsController extends GetxController {
   /// khaali cache → network se lao (spinner ke saath).
   /// [forceRefresh] (Refresh button) hamesha network se taza karta hai.
   Future<void> loadReviews({bool forceRefresh = false}) async {
+    if (!AppwriteService.hasAdminSession) {
+      clearSessionData();
+      errorMessage.value =
+          'Admin session nahi hai — dobara login karein, phir reviews dikhenge.';
+      // Refresh button explicitly dabaye to service ka saaf
+      // error snackbar mein bhi dikhao; aam ensureLoaded par
+      // guest fetch/snackbar spam nahi.
+      if (forceRefresh) {
+        await _fetchReviews(forceRefresh: true);
+      }
+      return;
+    }
     if (_cache.isFresh && !forceRefresh) {
       if (allReviews.isEmpty && _cache.hasData) {
         allReviews.value = _cache.data!;
@@ -98,6 +149,7 @@ class ReviewsController extends GetxController {
     bool silent = false,
     bool forceRefresh = false,
   }) async {
+    final generation = _sessionGeneration;
     if (!silent) isLoading.value = true;
     try {
       // Product naam ke liye pehle products lao — lekin seedha
@@ -105,20 +157,42 @@ class ReviewsController extends GetxController {
       // hota tha); ProductsController ka cached data istemal karo
       // (fresh ho to koi network nahi; khaali ho to wohi load karega).
       await _loadProductNames();
+      if (generation != _sessionGeneration) return;
 
       final reviews = await _cache.getOrFetch(
         fetch: AppwriteService.fetchAllReviews,
         forceRefresh: forceRefresh,
       );
+      // Fetch ke darmiyan logout/login ho gaya ho to purani
+      // session ka result list mein mat lagao.
+      if (generation != _sessionGeneration ||
+          !AppwriteService.hasAdminSession) {
+        return;
+      }
       allReviews.value = reviews;
+      errorMessage.value = '';
       _applyFilter();
     } catch (e) {
-      Get.snackbar('Error', 'Failed to load reviews: $e',
+      if (generation != _sessionGeneration) return;
+      final hasSession = AppwriteService.hasAdminSession;
+      if (!hasSession) {
+        _cache.invalidate();
+        allReviews.clear();
+        filteredReviews.clear();
+        productNames.clear();
+      }
+      final message = hasSession
+          ? 'Failed to load reviews: $e'
+          : 'Admin session nahi hai — dobara login karein, phir reviews dikhenge. ($e)';
+      errorMessage.value = message;
+      Get.snackbar('Error', message,
           backgroundColor: const Color(0xFFE53935),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM);
     } finally {
-      if (!silent) isLoading.value = false;
+      if (!silent && generation == _sessionGeneration) {
+        isLoading.value = false;
+      }
     }
   }
 
@@ -157,8 +231,15 @@ class ReviewsController extends GetxController {
   /// Review delete karo (moderation). Kamyabi par list se
   /// foran hatao; fail ho to error dikhao, list waisi hi rahe.
   Future<bool> deleteReview(ReviewModel review) async {
+    final generation = _sessionGeneration;
     try {
       await AppwriteService.deleteReview(review.id);
+      // Delete ke darmiyan logout/login ho gaya ho to purani
+      // session ki local list/cache ko haath na lagao.
+      if (generation != _sessionGeneration ||
+          !AppwriteService.hasAdminSession) {
+        return true;
+      }
       allReviews.removeWhere((r) => r.id == review.id);
       // Delete kamyab — local list hi cache hai, waqt naya kar do.
       _cache.markFresh(allReviews);
