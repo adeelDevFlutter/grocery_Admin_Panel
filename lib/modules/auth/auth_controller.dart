@@ -90,20 +90,23 @@ class AuthController extends GetxController {
       return false;
     }
 
-    // REMEMBER ME: gate pass ho gaya — session secret +
-    // email browser ke localStorage mein save karo, taaki
-    // refresh/revisit par dobara login na karna pare.
-    // Password save NAHI hota (browser storage se nikaala
-    // ja sakta hai). Save fail ho bhi jaye to login phir
-    // bhi kamyab hai — sirf is dafa yaad nahi rahe ga.
+    // REMEMBER ME: gate pass ho gaya — email HAR haal mein
+    // save karo (prefill ke liye), aur session secret mile
+    // to wo bhi, taaki refresh/revisit par dobara login na
+    // karna pare. Pehle dono aik saath bandhe the: secret
+    // na mile to email bhi save nahi hota tha. Password
+    // save NAHI hota (browser storage se nikaala ja sakta
+    // hai). Save fail ho bhi jaye to login phir bhi kamyab
+    // hai — sirf is dafa yaad nahi rahe ga.
     try {
+      rememberedEmail = trimmedEmail;
+      await SessionStore.saveEmail(trimmedEmail);
       final secret = AppwriteService.adminSessionSecret;
       if (secret != null) {
         await SessionStore.saveSession(
           sessionSecret: secret,
           email: trimmedEmail,
         );
-        rememberedEmail = trimmedEmail;
       }
     } catch (_) {}
 
