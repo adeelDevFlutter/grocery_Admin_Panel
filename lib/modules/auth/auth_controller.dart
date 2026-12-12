@@ -11,43 +11,52 @@ class AuthController extends GetxController {
     loading.value = true;
     error.value   = '';
 
-    await Future.delayed(const Duration(milliseconds: 400));
+    final trimmedEmail = email.trim();
+    if (trimmedEmail.isEmpty || password.isEmpty) {
+      error.value   = 'Invalid email or password';
+      loading.value = false;
+      return false;
+    }
 
-    if (email.trim() == AppConstants.adminEmail &&
-        password == AppConstants.adminPassword) {
-      // ── APPWRITE ADMIN SESSION ─────────────────────
-      // Panel login ke saath Appwrite mein bhi admin ke tor
-      // par sign in karo — is ke baghair orders nazar nahi
-      // aate (naye orders sirf `user:` permission par hain),
-      // status bhi nahi badalta aur reviews bhi nahi milte.
-      // Console mein is email ka Appwrite user bana hua hona
-      // chahiye (wahi email/password). Session na bane to login
-      // rok do aur saaf wajah batao — khaali orders list se
-      // behtar hai.
-      try {
-        await AppwriteService.createAdminSession(
-          email: email.trim(),
-          password: password,
-        );
-      } catch (e) {
-        error.value =
-            'Appwrite admin session nahi bana: $e '
-            'Console mein is email ka Appwrite user banayein '
-            '(Auth → Users → Create User, wahi email/password), '
-            'aur orders collection mein us admin user ko '
-            'Read + Update dein (reviews mein Read + Delete).';
+    // ── APPWRITE ADMIN SESSION ─────────────────────
+    // Password code mein NAHI hai — Appwrite server khud
+    // email/password verify karta hai (public repo aur
+    // public hosting link ki wajah se code mein password
+    // rakhna khatarnak tha: koi bhi parh kar panel mein
+    // ghus sakta tha). Session ke baghair orders nazar
+    // nahi aate (orders sirf `user:` permission par hain),
+    // status bhi nahi badalta aur reviews bhi nahi milte.
+    // Console mein admin ka Appwrite user bana hua hona
+    // chahiye. Session na bane to login rok do aur saaf
+    // wajah batao — khaali orders list se behtar hai.
+    try {
+      final userId = await AppwriteService.createAdminSession(
+        email: trimmedEmail,
+        password: password,
+      );
+
+      // Session ban gaya lekin ye admin nahi, koi customer
+      // hai — panel mein ghusne na do, session khatam karo.
+      if (userId != AppConstants.adminUserId) {
+        await AppwriteService.deleteAdminSession();
+        error.value   = 'Ye admin account nahi hai';
         loading.value = false;
         return false;
       }
-
-      isLoggedIn.value = true;
-      loading.value    = false;
-      return true;
+    } catch (e) {
+      error.value =
+          'Login nahi hua: $e '
+          'Email/password check karein. Console mein admin ka '
+          'Appwrite user bana hona chahiye (Auth → Users), '
+          'aur orders collection mein us admin user ko '
+          'Read + Update dein (reviews mein Read + Delete).';
+      loading.value = false;
+      return false;
     }
 
-    error.value   = 'Invalid email or password';
-    loading.value = false;
-    return false;
+    isLoggedIn.value = true;
+    loading.value    = false;
+    return true;
   }
 
   Future<void> logout() async {

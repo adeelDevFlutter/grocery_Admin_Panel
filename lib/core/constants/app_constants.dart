@@ -8,9 +8,16 @@ class AppConstants {
   static const String reviewsCollection  = '6b1b1532001b80545b89'; // Aadi console se banayi — auto-generated Collection ID (`reviews` nahi)
   static const String bucketId = 'product_images';
 
-  // ── ADMIN CREDENTIALS (static for now) ───────────────
-  static const String adminEmail    = 'adeeldev9@gmail.com';
-  static const String adminPassword = '11223344q';
+  // ── ADMIN ─────────────────────────────────────────────
+  // Admin ka password code mein NAHI hai (public repo +
+  // public hosting link — code mein password hota to koi
+  // bhi parh kar panel mein ghus sakta tha). Login par
+  // Appwrite server khud email/password verify karta hai.
+  // Ye sirf admin user ki ID hai (secret nahi) — session
+  // banne ke baad check hota hai ke login isi admin ka
+  // hai, kisi customer ka nahi. Admin user badle to ye
+  // ID Appwrite console (Auth → Users) se update karein.
+  static const String adminUserId = '6b149cc99e426f9bc973';
 
   // ── CATEGORIES ────────────────────────────────────────
   static const categories = {
