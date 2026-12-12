@@ -175,6 +175,7 @@ class ProductsController extends GetxController {
           product.stock > 0) {
         try {
           await AppwriteService.sendRestockNotification(
+            productId:   product.id,
             productName: product.name,
             newStock:    product.stock,
           );
@@ -186,8 +187,11 @@ class ProductsController extends GetxController {
             snackPosition: SnackPosition.BOTTOM,
             duration: const Duration(seconds: 3),
           );
-        } catch (_) {
-          // Notification failed but save succeeded — not critical
+        } catch (e) {
+          // Notification failed but save succeeded — not critical.
+          // Error log karo taaki admin ko pata chale ke alert gaya ya nahi.
+          debugPrint(
+              '⚠️ Restock notification failed for ${product.name}: $e');
         }
       }
     }
