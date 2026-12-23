@@ -6,6 +6,7 @@ class AppConstants {
   static const String productsCollection = 'products';
   static const String ordersCollection   = 'orders';
   static const String reviewsCollection  = '6b1b1532001b80545b89'; // Aadi console se banayi — auto-generated Collection ID (`reviews` nahi)
+  static const String bannersCollection  = 'banners'; // Publicity banner (Dec 2026) — app ke home par search ke neeche
   static const String bucketId = 'product_images';
 
   // ── ADMIN ─────────────────────────────────────────────

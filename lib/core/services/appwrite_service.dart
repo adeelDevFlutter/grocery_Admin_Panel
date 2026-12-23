@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:grocery_admin/core/constants/app_constants.dart';
 import 'package:grocery_admin/data/models/product_model.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
+import 'package:grocery_admin/data/models/banner_model.dart';
 import 'package:grocery_admin/data/models/review_model.dart';
 
 class AppwriteService {
@@ -523,6 +524,111 @@ static Future<ProductModel?> fetchProduct(String productId) async {
       throw Exception(
         'Admin session expired — dobara login karein. '
         '(Review delete karne ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    final body = jsonDecode(res.body);
+    throw Exception(body['message']);
+  }
+
+
+  // ── BANNERS (publicity, Dec 2026) ─────────────────────
+  // Banner likhna/badlana/delete sirf ADMIN SESSION se
+  // hota hai. Console mein banners collection par:
+  // Read = Any (customer app guest parhta hai),
+  // Create/Update/Delete = sirf admin user.
+  // Collection/attributes tayyar na hon to list khaali
+  // milti hai aur save par saaf error aata hai — panel
+  // crash nahi hota.
+  static Future<List<BannerModel>> fetchAllBanners() async {
+    _requireAdminSession('Banners dekhne');
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.bannersCollection}/documents',
+      queries: [
+        {'method': 'limit', 'values': [100]},
+      ],
+    );
+    final res = await http.get(uri, headers: _adminHeaders);
+    if (res.statusCode == 404) return <BannerModel>[];
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Banners dekhne ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    if (res.statusCode != 200) throw Exception(body['message']);
+    final banners = (body['documents'] as List)
+        .map((d) => BannerModel.fromMap(d, d['\$id']))
+        .toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return banners;
+  }
+
+  static Future<BannerModel> createBanner(BannerModel b) async {
+    _requireAdminSession('Banner lagane');
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.bannersCollection}/documents',
+    );
+    final res = await http.post(
+      uri,
+      headers: _adminHeaders,
+      body: jsonEncode({
+        'documentId': 'unique()',
+        'data': b.toMap(),
+        // Customer app guest parhta hai — document par
+        // read("any") lazmi hai, warna banner app mein
+        // nazar nahi aaye ga.
+        'permissions': ['read("any")'],
+      }),
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Banner lagane ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    if (res.statusCode != 201) throw Exception(body['message']);
+    return BannerModel.fromMap(body, body['\$id']);
+  }
+
+  static Future<BannerModel> updateBanner(
+      String id, BannerModel b) async {
+    _requireAdminSession('Banner badalne');
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.bannersCollection}/documents/$id',
+    );
+    final res = await http.patch(
+      uri,
+      headers: _adminHeaders,
+      body: jsonEncode({'data': b.toMap()}),
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Banner badalne ke liye Appwrite admin session zaroori hai.)',
+      );
+    }
+    if (res.statusCode != 200) throw Exception(body['message']);
+    return BannerModel.fromMap(body, body['\$id']);
+  }
+
+  static Future<void> deleteBanner(String id) async {
+    _requireAdminSession('Banner hatane');
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.bannersCollection}/documents/$id',
+    );
+    final res = await http.delete(uri, headers: _adminHeaders);
+    if (res.statusCode == 204 || res.statusCode == 404) return;
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception(
+        'Admin session expired — dobara login karein. '
+        '(Banner hatane ke liye Appwrite admin session zaroori hai.)',
       );
     }
     final body = jsonDecode(res.body);

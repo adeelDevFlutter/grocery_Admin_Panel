@@ -88,6 +88,8 @@ import 'package:grocery_admin/modules/products/products_controller.dart';
 import 'package:grocery_admin/modules/products/products_view.dart';
 import 'package:grocery_admin/modules/reviews/reviews_controller.dart';
 import 'package:grocery_admin/modules/reviews/reviews_view.dart';
+import 'package:grocery_admin/modules/banners/banners_controller.dart';
+import 'package:grocery_admin/modules/banners/banners_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,6 +116,7 @@ Future<void> main() async {
   Get.put(ProductsController(), permanent: true);
   Get.put(MessagesController(), permanent: true);
   Get.put(ReviewsController(), permanent: true);
+  Get.put(BannersController(), permanent: true);
 
   runApp(AdminApp(
     initialRoute: auth.isLoggedIn.value ? '/dashboard' : '/login',
@@ -157,6 +160,11 @@ class AdminApp extends StatelessWidget {
         GetPage(
           name: '/reviews',
           page: () => const ReviewsView(),
+          middlewares: [_AuthMiddleware()],
+        ),
+        GetPage(
+          name: '/banners',
+          page: () => const BannersView(),
           middlewares: [_AuthMiddleware()],
         ),
         GetPage(
