@@ -110,6 +110,13 @@ class _Sidebar extends StatelessWidget {
                     isActive: currentRoute == '/reviews',
                     onTap: () => Get.offNamed('/reviews'),
                   ),
+                  _NavItem(
+                    icon: Icons.campaign_outlined,
+                    activeIcon: Icons.campaign,
+                    label: 'Banners',
+                    isActive: currentRoute == '/banners',
+                    onTap: () => Get.offNamed('/banners'),
+                  ),
                 ],
               ),
             ),
