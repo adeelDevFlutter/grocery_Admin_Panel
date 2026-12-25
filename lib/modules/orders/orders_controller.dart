@@ -5,6 +5,8 @@ import 'package:grocery_admin/core/services/admin_cache.dart';
 import 'package:grocery_admin/core/services/appwrite_service.dart';
 import 'package:grocery_admin/data/models/order_model.dart';
 import 'package:grocery_admin/modules/products/products_controller.dart';
+import 'package:grocery_admin/core/services/order_voice_alert.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class OrdersController extends GetxController {
   /// Orders list ka in-memory cache (TTL 3 minute) — dekho
@@ -27,6 +29,13 @@ class OrdersController extends GetxController {
   final RxBool sortBySlot = false.obs;
 
   final RxBool   isLoading    = false.obs;
+
+  /// Naye order par bolti awaz on/off (default ON,
+  /// setting browser mein save rehti hai).
+  final RxBool voiceAlertEnabled = true.obs;
+  Timer? _voicePollTimer;
+  String? _latestKnownOrderId;
+  bool _voiceBaselineSet = false;
 
   /// Aakhri load error — session na ho/expire ho to saaf
   /// wajah yahan rehti hai; guest list kabhi admin list
@@ -84,6 +93,56 @@ double get totalRevenue => allOrders
         time: const Duration(milliseconds: 300));
     ever(slotFilter, (_) => _applyFilter());
     ever(sortBySlot, (_) => _applyFilter());
+    _initVoiceAlert();
+  }
+
+  Future<void> _initVoiceAlert() async {
+    final prefs = await SharedPreferences.getInstance();
+    voiceAlertEnabled.value =
+        prefs.getBool('order_voice_alert') ?? true;
+    _voicePollTimer?.cancel();
+    // Halki polling: har 30 second sirf sab se naye
+    // order ki ID (1 document) — poori list nahi.
+    _voicePollTimer =
+        Timer.periodic(const Duration(seconds: 30), (_) {
+      _checkNewOrder();
+    });
+    _checkNewOrder();
+  }
+
+  Future<void> setVoiceAlert(bool enabled) async {
+    voiceAlertEnabled.value = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('order_voice_alert', enabled);
+    if (enabled) unlockOrderVoice();
+  }
+
+  Future<void> _checkNewOrder() async {
+    if (!AppwriteService.hasAdminSession) return;
+    try {
+      final latest = await AppwriteService.fetchLatestOrderId();
+      if (!_voiceBaselineSet) {
+        // Panel khulne par pehle se mojood orders par
+        // awaz NAHI — sirf baseline yaad rakho.
+        _voiceBaselineSet = true;
+        _latestKnownOrderId = latest;
+        return;
+      }
+      if (latest != null && latest != _latestKnownOrderId) {
+        _latestKnownOrderId = latest;
+        if (voiceAlertEnabled.value) speakOrderAlert();
+        // Naya order list mein bhi foran dikhao.
+        loadOrders(forceRefresh: true);
+      }
+    } catch (_) {
+      // Polling fail ho to khamoshi — agli dafa phir try.
+    }
+  }
+
+  @override
+  void onClose() {
+    _voicePollTimer?.cancel();
+    super.onClose();
   }
 
   /// View khulne par cache check — fresh ho to kuch nahi (navigation
@@ -107,6 +166,8 @@ double get totalRevenue => allOrders
   /// fetch ka result bhi ab list mein nahi lage ga.
   void clearSessionData() {
     _sessionGeneration++;
+    _voiceBaselineSet = false;
+    _latestKnownOrderId = null;
     _cache.invalidate();
     allOrders.clear();
     filteredOrders.clear();
