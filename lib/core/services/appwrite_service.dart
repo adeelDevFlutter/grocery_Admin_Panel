@@ -415,6 +415,35 @@ static Future<ProductModel?> fetchProduct(String productId) async {
     return all;
   }
 
+  /// Sab se naye order ki ID — voice alert ki halki
+  /// polling ke liye. Sirf 1 document aata hai (limit 1),
+  /// poori orders list nahi, is liye free-tier reads
+  /// bohat kam lagte hain.
+  static Future<String?> fetchLatestOrderId() async {
+    _requireAdminSession('Orders dekhne');
+    final uri = _buildUri(
+      '/databases/${AppConstants.databaseId}/collections/${AppConstants.ordersCollection}/documents',
+      queries: [
+        {'method': 'limit', 'values': [1]},
+        {'method': 'orderDesc', 'attribute': '\$createdAt'},
+        {'method': 'select', 'values': ['\$id']},
+      ],
+    );
+    final res = await http.get(uri, headers: _adminHeaders);
+    if (res.statusCode == 401) {
+      clearAdminSession();
+      throw Exception('Admin session expired — dobara login karein.');
+    }
+    if (res.statusCode != 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      throw Exception(body['message']);
+    }
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final docs = body['documents'] as List;
+    if (docs.isEmpty) return null;
+    return (docs.first as Map<String, dynamic>)['\$id'] as String?;
+  }
+
   /// Order status badlo — aur agar `statusHistoryJson` diya gaya
   /// ho to use bhi saath likho (customer app ki tracking timeline
   /// isi se chalti hai). `statusHistory` attribute console mein

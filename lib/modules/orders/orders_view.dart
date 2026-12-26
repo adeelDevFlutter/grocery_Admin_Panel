@@ -43,6 +43,13 @@ Widget build(BuildContext context) {
                             TextStyle(fontSize: 14, color: Colors.grey)),
                   ],
                 ),
+                Row(children: [
+                  const Icon(Icons.volume_up_rounded,
+                      color: Colors.grey, size: 20),
+                  Obx(() => Switch(
+                        value: ctrl.voiceAlertEnabled.value,
+                        onChanged: ctrl.setVoiceAlert,
+                      )),
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded,
                       color: Colors.grey),
@@ -50,6 +57,7 @@ Widget build(BuildContext context) {
                   // hai (cache bypass) — baaki navigation cached.
                   onPressed: () => ctrl.loadOrders(forceRefresh: true),
                 ),
+                ]),
               ],
             ),
           ),
