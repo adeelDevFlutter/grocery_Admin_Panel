@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:grocery_admin/core/services/fcm_service.dart';
 import 'package:grocery_admin/core/services/session_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:grocery_admin/core/constants/app_constants.dart';
@@ -664,16 +663,45 @@ static Future<ProductModel?> fetchProduct(String productId) async {
     throw Exception(body['message']);
   }
 
-  // In appwrite_service.dart — replace sendRestockNotification:
-static Future<void> sendRestockNotification({
-  required String productId,
-  required String productName,
-  required int newStock,
-}) => FcmService.sendRestockNotification(
-      productId:   productId,
-      productName: productName,
-      newStock:    newStock,
-    );
+  // ── NOTIFICATIONS via Appwrite Function ──────────────
+  // FCM chabi panel code se nikaal di gayi hai — ab sirf
+  // Function (send-order-notification) ke secret mein hai.
+  // Restock alert bhi usi Function se jata hai.
+  static Future<void> _callNotificationFunction(
+    Map<String, dynamic> payload,
+  ) async {
+    const functionId = AppConstants.orderNotificationFunctionId;
+    if (functionId.isEmpty || !hasAdminSession) return;
+    try {
+      await http.post(
+        _buildUri('/functions/$functionId/executions'),
+        headers: _adminHeaders,
+        body: jsonEncode({'body': jsonEncode(payload)}),
+      );
+    } catch (_) {
+      // Notification fail ho to panel ka kaam na ruke.
+    }
+  }
+
+  /// Status onTheWay/cancelled honay par customer ko
+  /// notification — Function order ki asal haalat check
+  /// karke hi bhejti hai.
+  static Future<void> sendOrderNotification({
+    required String orderId,
+    required String type,
+  }) =>
+      _callNotificationFunction({'type': type, 'orderId': orderId});
+
+  static Future<void> sendRestockNotification({
+    required String productId,
+    required String productName,
+    required int newStock,
+  }) =>
+      _callNotificationFunction({
+        'type': 'restock',
+        'productId': productId,
+        'productName': productName,
+      });
 
   // Add this method to AppwriteService in the admin panel:
 // static Future<void> sendRestockNotification({

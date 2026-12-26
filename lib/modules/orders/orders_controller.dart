@@ -353,6 +353,16 @@ Future<bool> updateStatus(String orderId, OrderStatus newStatus) async {
       statusHistoryJson: historyJson,
     );
 
+    // Customer notification — sirf raaste mein / cancel par.
+    // Peeche chalti hai, status change nahi rukta.
+    if (newStatus == OrderStatus.onTheWay ||
+        newStatus == OrderStatus.cancelled) {
+      AppwriteService.sendOrderNotification(
+        orderId: orderId,
+        type: newStatus.name,
+      );
+    }
+
     // Update ke darmiyan logout/login ho gaya ho to purani
     // session ki local list/cache ko haath na lagao.
     if (generation != _sessionGeneration ||
