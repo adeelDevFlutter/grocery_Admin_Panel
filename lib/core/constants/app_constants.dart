@@ -9,6 +9,14 @@ class AppConstants {
   static const String bannersCollection  = 'banners'; // Publicity banner (Dec 2026) — app ke home par search ke neeche
   static const String bucketId = 'product_images';
 
+  // ORDER NOTIFICATIONS Function (app repo:
+  // functions/send-order-notification). Console mein banane
+  // ke baad ID yahan dalni hai — khaali ho to panel call
+  // skip kar deta hai. FCM chabi ab sirf Function ke secret
+  // mein hai, panel code mein NAHI.
+
+  static const String orderNotificationFunctionId = '';
+
   // ── ADMIN ─────────────────────────────────────────────
   // Admin ka password code mein NAHI hai (public repo +
   // public hosting link — code mein password hota to koi
