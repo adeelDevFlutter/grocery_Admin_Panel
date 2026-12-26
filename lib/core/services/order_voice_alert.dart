@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 /// Naye order par boli jane wali awaz ka text.
 ///
@@ -9,68 +10,54 @@ import 'dart:js_interop';
 const String orderVoiceAlertText =
     'Grocery Ghar! Naya order aa gaya hai.';
 
-@JS('window.speechSynthesis')
-external _SpeechSynthesis? get _synth;
+JSObject? get _synth =>
+    globalContext.getProperty('speechSynthesis'.toJS) as JSObject?;
 
-extension type _SpeechSynthesis(JSObject _) implements JSObject {
-  external void speak(_Utterance utterance);
-  external void cancel();
-  external JSArray<_Voice> getVoices();
-}
-
-extension type _Voice(JSObject _) implements JSObject {
-  external String get lang;
-}
-
-@JS('SpeechSynthesisUtterance')
-extension type _Utterance._(JSObject _) implements JSObject {
-  external factory _Utterance(String text);
-  external set lang(String value);
-  external set rate(double value);
-  external set volume(double value);
-  external set voice(_Voice? value);
+JSObject _newUtterance(String text) {
+  final ctor =
+      globalContext.getProperty('SpeechSynthesisUtterance'.toJS) as JSFunction;
+  return ctor.callAsConstructor(text.toJS) as JSObject;
 }
 
 /// Bolti awaz chalao. Urdu voice mile to woh, warna
 /// Hindi, warna browser ki default voice.
-/// Browser autoplay policy: page par pehle click ke
-/// baad hi awaz chalti hai — panel mein login click
-/// ho chuka hota hai, is liye aam tor par chalegi.
 void speakOrderAlert() {
   try {
     final synth = _synth;
     if (synth == null) return;
-    final utterance = _Utterance(orderVoiceAlertText)
-      ..lang = 'ur-PK'
-      ..rate = 0.95
-      ..volume = 1.0;
-    final voices = synth.getVoices().toDart;
-    _Voice? chosen;
+    final utterance = _newUtterance(orderVoiceAlertText);
+    utterance.setProperty('lang'.toJS, 'ur-PK'.toJS);
+    utterance.setProperty('rate'.toJS, 0.95.toJS);
+    utterance.setProperty('volume'.toJS, 1.0.toJS);
+    final voices = (synth.callMethod('getVoices'.toJS) as JSArray).toDart;
+    JSObject? chosen;
     for (final prefix in ['ur', 'hi']) {
       for (final v in voices) {
-        if (v.lang.toLowerCase().startsWith(prefix)) {
-          chosen = v;
+        final voice = v as JSObject;
+        final lang =
+            (voice.getProperty('lang'.toJS) as JSString?)?.toDart ?? '';
+        if (lang.toLowerCase().startsWith(prefix)) {
+          chosen = voice;
           break;
         }
       }
       if (chosen != null) break;
     }
-    if (chosen != null) utterance.voice = chosen;
-    synth.cancel();
-    synth.speak(utterance);
+    if (chosen != null) utterance.setProperty('voice'.toJS, chosen);
+    synth.callMethod('cancel'.toJS);
+    synth.callMethod('speak'.toJS, utterance);
   } catch (_) {
     // Awaz na chale to panel ka kaam na ruke.
   }
 }
 
-/// Pehli user interaction par speechSynthesis unlock
-/// karo (khaamosh utterance) taaki asal order par
-/// awaz rukawat ke baghair chale.
+/// Pehli user interaction par speechSynthesis unlock karo.
 void unlockOrderVoice() {
   try {
     final synth = _synth;
     if (synth == null) return;
-    final utterance = _Utterance('')..volume = 0;
-    synth.speak(utterance);
+    final utterance = _newUtterance('');
+    utterance.setProperty('volume'.toJS, 0.toJS);
+    synth.callMethod('speak'.toJS, utterance);
   } catch (_) {}
 }
