@@ -15,7 +15,7 @@ class AppConstants {
   // skip kar deta hai. FCM chabi ab sirf Function ke secret
   // mein hai, panel code mein NAHI.
 
-  static const String orderNotificationFunctionId = '';
+  static const String orderNotificationFunctionId = '6b3026ce0021770d8277';
 
   // ── ADMIN ─────────────────────────────────────────────
   // Admin ka password code mein NAHI hai (public repo +
